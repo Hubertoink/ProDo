@@ -1,14 +1,14 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::Value;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn entry(service: &str) -> Result<keyring::Entry, String> {
     let id = providers::env_name(service).ok_or("Unbekannter Dienst")?;
     keyring::Entry::new("ProDo", id)
-        .map_err(|_| "Windows-Anmeldeinformationsverwaltung nicht verfügbar".into())
+        .map_err(|_| "Schlüsselverwaltung nicht verfügbar.".into())
 }
 fn key(service: &str) -> Option<String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     if let Some(key) = entry(service).ok().and_then(|v| v.get_password().ok()) {
         return Some(key);
     }
@@ -18,7 +18,7 @@ fn key(service: &str) -> Option<String> {
 }
 #[tauri::command]
 pub fn set_key(service: String, value: String) -> Result<(), String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         let item = entry(&service)?;
         let result = if value.trim().is_empty() {
@@ -26,9 +26,9 @@ pub fn set_key(service: String, value: String) -> Result<(), String> {
         } else {
             item.set_password(value.trim())
         };
-        result.map_err(|_| "Schlüssel konnte nicht geändert werden.".into())
+        result.map_err(|_| "Schlüssel konnte nicht geändert werden. Prüfe, ob die Schlüsselverwaltung entsperrt ist.".into())
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = (service, value);
         Err("Bitte die Umgebungsvariable verwenden.".into())

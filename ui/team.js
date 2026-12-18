@@ -291,11 +291,12 @@ function importPanel() {
   );
 }
 function mcpPanel() {
+  const adapter = navigator.platform.startsWith('Linux') ? 'prodo-mcp' : 'prodo-mcp.exe';
   const form = panel(
     'MCP-Zugriff',
-    `<p class="hint">ProDo stellt Boards und Aufgaben schreibgeschützt über die mitgelieferte prodo-mcp.exe bereit.</p>
+    `<p class="hint">ProDo stellt Boards und Aufgaben schreibgeschützt über den Adapter ${adapter} bereit.</p>
     <div class="inset"><h3>${team ? 'Teamserver' : 'Lokale Projekte'}</h3>
-    <code>prodo-mcp.exe ${team ? '--team ' + esc(team.url) : '--local'}</code>
+    <code>${adapter} ${team ? '--team ' + esc(team.url) : '--local'}</code>
     <p>${team ? 'Den Leseschlüssel als PRODO_MCP_TOKEN im MCP-Client hinterlegen.' : 'Der Client erhält Zugriff auf den ausgewählten lokalen Arbeitsbereich. Teamdaten bleiben ausgeschlossen.'}</p></div>
     ${team ? btn('mcp-create', 'Lock', 'Leseschlüssel neu erstellen', 'plain') + btn('mcp-delete', 'X', 'Leseschlüssel widerrufen', 'text') : ''}`,
   );

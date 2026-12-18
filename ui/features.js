@@ -1,4 +1,7 @@
 'use strict';
+const keyStorageHint = navigator.platform.startsWith('Linux')
+  ? 'Persönliche Schlüssel werden im Linux-Schlüsselbund gespeichert. Alternativ kannst du die Umgebungsvariablen OPENAI_API_KEY, PEXAFY_API_KEY und PEXELS_API_KEY verwenden.'
+  : 'Windows speichert persönliche Schlüssel in der Anmeldeinformationsverwaltung.';
 let calendarMonth;
 function calendarView() {
   const cards = rows(board)
@@ -105,7 +108,7 @@ function configureAI(status, prompt = '') {
         'type="password" placeholder="sk-…" autofocus required maxlength="1024" autocomplete="off" spellcheck="false"',
       ),
     ) +
-      `<p class="hint">${native ? 'Windows speichert deinen persönlichen Schlüssel in der Anmeldeinformationsverwaltung auf diesem PC.' : 'Dein Schlüssel geht an <b>' + esc(team.url) + '</b>. Nutze nur einen vertrauenswürdigen Teamserver. Er hält den Schlüssel für diese Sitzung bis zu einer Stunde im Arbeitsspeicher. Beim Abmelden wird er entfernt.'}</p>
+      `<p class="hint">${native ? keyStorageHint : 'Dein Schlüssel geht an <b>' + esc(team.url) + '</b>. Nutze nur einen vertrauenswürdigen Teamserver. Er hält den Schlüssel für diese Sitzung bis zu einer Stunde im Arbeitsspeicher. Beim Abmelden wird er entfernt.'}</p>
     <p class="hint">Erst wenn du eine Anfrage sendest, werden Boarddaten an OpenAI übertragen. Dabei können Kosten entstehen.</p>`,
     native ? 'Speichern' : 'Für Sitzung verwenden',
     (fd, f) =>
@@ -187,7 +190,7 @@ function photoAccess(target, status, refresh) {
   $('button', target).onclick = () => {
     target.innerHTML = `<div class="photo-key-form">
       <strong>Pexafy</strong>
-      <p class="hint">${invoke ? 'Windows speichert den Schlüssel in der Anmeldeinformationsverwaltung.' : 'Dein Schlüssel geht an ' + esc(team.url) + '. Nur bei einem vertrauenswürdigen Server verwenden. Er bleibt bis zu einer Stunde im Arbeitsspeicher.'}</p>
+      <p class="hint">${invoke ? keyStorageHint : 'Dein Schlüssel geht an ' + esc(team.url) + '. Nur bei einem vertrauenswürdigen Server verwenden. Er bleibt bis zu einer Stunde im Arbeitsspeicher.'}</p>
       <div class="photo-key-entry"><input type="password" maxlength="1024" aria-label="Pexafy API-Key" placeholder="Pexafy API-Key" autocomplete="off" spellcheck="false">
       <button type="button" class="plain">${invoke ? 'Key speichern' : 'Für Sitzung nutzen'}</button></div>
       <div class="photo-key-status"><a href="https://pexafy.com/dashboard/api-keys/create" target="_blank" rel="noopener noreferrer">API-Key erstellen</a>
@@ -275,7 +278,7 @@ async function keyPanel() {
   }
   const form = panel(
     'API-Zugang',
-    `<p class="hint">Windows speichert persönliche Schlüssel in der Anmeldeinformationsverwaltung. Leere Felder lassen vorhandene Schlüssel unverändert.</p>
+    `<p class="hint">${keyStorageHint} Leere Felder lassen vorhandene Schlüssel unverändert.</p>
     ${['openai', 'pexafy', 'pexels'].map((s) => field({ openai: 'OpenAI', pexafy: 'Pexafy', pexels: 'Pexels direkt' }[s], `<div class="line">${input(s, '', 'type="password" maxlength="1024" placeholder="API-Schlüssel" autocomplete="off"')}<button hidden type="button" class="icon" title="Schlüssel entfernen" data-remove="${s}">${icon('Trash2')}</button></div>`)).join('')}`,
     'Speichern',
     (fd, f) =>

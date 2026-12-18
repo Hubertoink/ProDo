@@ -12,17 +12,29 @@ enum Source {
     Local(PathBuf),
     Team(reqwest::Url, String),
 }
+fn data_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "linux")]
+    {
+        env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    }
+}
 fn config() -> Result<Source> {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
         Some("--local") => {
             let path = match args.next() {
                 Some(p) => PathBuf::from(p),
-                None => PathBuf::from(
-                    env::var_os("LOCALAPPDATA").ok_or("Bitte SQLite-Pfad übergeben.")?,
-                )
-                .join("studio.prodo.preview")
-                .join("prodo.sqlite3"),
+                None => data_dir()
+                    .ok_or("Bitte SQLite-Pfad übergeben.")?
+                    .join("studio.prodo.preview")
+                    .join("prodo.sqlite3"),
             };
             Ok(Source::Local(path))
         }
