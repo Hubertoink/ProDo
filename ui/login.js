@@ -13,7 +13,12 @@ async function startHosted() {
     <div class="entry-panel"><p id="entry-heading" role="status">Sitzung wird geprüft …</p></div>
   </div>`;
   const stop = animateEcho($('canvas', page));
-  if (new URLSearchParams(location.search).has('verwaltung')) return startOperator(page, stop);
+  const params = new URLSearchParams(location.search);
+  const fragment = new URLSearchParams(location.hash.slice(1)).get('code');
+  if (fragment) history.replaceState(null, '', location.pathname + location.search);
+  const code = /^[a-f0-9]{64}$/.test(fragment || '') ? fragment : null;
+  if (params.has('passwort')) return passwordPage($('.entry-panel', page), false, code);
+  if (params.has('verwaltung')) return startOperator(page, stop);
   page.insertAdjacentHTML(
     'beforeend',
     `<a class="entry-admin" href="?verwaltung">${icon('Shield', 15)} Verwaltung</a>`,
@@ -24,6 +29,11 @@ async function startHosted() {
     page.replaceChildren();
     shell.hidden = false;
   };
+  if (params.has('einladung')) {
+    formFor(true);
+    if (code) $('input[name=code]', page).value = code;
+    return;
+  }
   let saved;
   try {
     saved = JSON.parse(sessionStorage.getItem('prodo.session'));
@@ -42,7 +52,7 @@ async function startHosted() {
       );
     }
   }
-  formFor(new URLSearchParams(location.search).has('einladung'));
+  formFor(false);
 
   function formFor(register, message = '') {
     const area = $('.entry-panel', page);
@@ -65,6 +75,7 @@ async function startHosted() {
         ${input('password', '', `type="password" required minlength="${register ? 12 : 1}" maxlength="160" autocomplete="${register ? 'new-password' : 'current-password'}"`)}
         <button type="button" class="entry-eye" aria-label="Passwort anzeigen">${icon('Eye', 18)}</button></div>`,
       )}
+      ${register ? '' : forgotButton()}
       <p class="entry-error" role="alert">${esc(message)}</p>
       <button type="submit" class="echo">${register ? 'Zugang erstellen' : 'Anmelden'}${icon('ArrowRight', 18)}</button>
       <button class="entry-switch" type="button">${register ? 'Zurück zur Anmeldung' : 'Einladung oder Einrichtungscode verwenden'}</button>
@@ -77,6 +88,7 @@ async function startHosted() {
     </form>`;
     const form = $('form', area);
     passwordToggle(form);
+    if (!register) wireForgot(form);
     $('.entry-switch', form).onclick = () => {
       formFor(!register);
       $('input', area).focus({ preventScroll: true });
@@ -153,7 +165,13 @@ async function enterAccount(token, reveal) {
     old.tick = -1;
   } else {
     if (sameUser && !sameRole) clearChats(JSON.stringify([url, snapshot.me.id]));
-    vault.team = { url, workspace, base: structuredClone(base), me: snapshot.me, tick: snapshot.tick };
+    vault.team = {
+      url,
+      workspace,
+      base: structuredClone(base),
+      me: snapshot.me,
+      tick: snapshot.tick,
+    };
   }
   sessionStorage.setItem('prodo.session', JSON.stringify({ token, url, id: snapshot.me.id }));
   session = token;
@@ -196,7 +214,11 @@ function animateEcho(surface) {
   const events = new AbortController();
   const { signal } = events;
   let frame, observer;
-  const gl = surface.getContext('webgl', { alpha: true, antialias: false, powerPreference: 'low-power' });
+  const gl = surface.getContext('webgl', {
+    alpha: true,
+    antialias: false,
+    powerPreference: 'low-power',
+  });
   if (!gl) return () => {};
   const program = gl.createProgram();
   function attach(type, code) {

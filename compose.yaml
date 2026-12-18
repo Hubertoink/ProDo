@@ -1,7 +1,7 @@
 services:
   app:
     build: .
-    image: prodo-app:1.3
+    image: prodo-app:1.4
     restart: unless-stopped
     ports:
       - "127.0.0.1:${PRODO_PORT:-4781}:8080"
@@ -9,6 +9,12 @@ services:
       DATABASE_URL: postgresql://prodo:${POSTGRES_PASSWORD:?}@database:5432/prodo
       PRODO_SETUP_TOKEN: ${PRODO_SETUP_TOKEN:?}
       PRODO_OPERATOR_TOKEN: ${PRODO_OPERATOR_TOKEN:-}
+      PRODO_PUBLIC_URL: ${PRODO_PUBLIC_URL:-}
+      PRODO_MAIL_FROM: ${PRODO_MAIL_FROM:-}
+      PRODO_SMTP_HOST: ${PRODO_SMTP_HOST:-}
+      PRODO_SMTP_PORT: ${PRODO_SMTP_PORT:-}
+      PRODO_SMTP_USER: ${PRODO_SMTP_USER:-}
+      PRODO_SMTP_PASSWORD: ${PRODO_SMTP_PASSWORD:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       PEXELS_API_KEY: ${PEXELS_API_KEY:-}
       PEXAFY_API_KEY: ${PEXAFY_API_KEY:-}

@@ -36,12 +36,13 @@ pub async fn login(State(app): State<App>, Json(input): Json<SignIn>) -> Reply {
     let mut db = app.db().await?;
     let key = format!("operator.{}", digest(&name));
     auth::rate_limit(&db, &key).await?;
-    if let Some(code) = input.code {
+    let hash = if let Some(code) = input.code {
         if digest(code.trim()) != digest(bootstrap().ok_or(FORBIDDEN)?) {
             return Err(FORBIDDEN);
         }
         let hash = auth::password(&app, input.password, None).await?;
         if db.execute("INSERT INTO operator_account(id,login,password) VALUES(1,$1,$2) ON CONFLICT DO NOTHING",&[&name,&hash]).await?!=1 {return Err(FORBIDDEN)}
+        hash
     } else {
         let row = db
             .query_opt(
@@ -50,12 +51,20 @@ pub async fn login(State(app): State<App>, Json(input): Json<SignIn>) -> Reply {
             )
             .await?
             .ok_or(UNAUTHORIZED)?;
-        auth::password(&app, input.password, Some(row.get(1))).await?;
+        let hash = auth::password(&app, input.password, Some(row.get(1))).await?;
         if row.get::<_, &str>(0) != name {
             return Err(UNAUTHORIZED);
         }
-    }
+        hash
+    };
     let tx = db.transaction().await?;
+    auth::lock(&tx).await?;
+    tx.query_opt(
+        "SELECT 1 FROM operator_account WHERE id=1 AND password=$1",
+        &[&hash],
+    )
+    .await?
+    .ok_or(UNAUTHORIZED)?;
     tx.execute("DELETE FROM login_attempts WHERE account_hash=$1", &[&key])
         .await?;
     tx.execute("DELETE FROM operator_sessions WHERE expires<=now()", &[])
@@ -81,7 +90,7 @@ pub async fn logout(State(app): State<App>, h: HeaderMap) -> Reply {
     Ok(Json(json!({"ok":true})))
 }
 
-async fn require<C: GenericClient>(db: &C, h: &HeaderMap) -> Res<()> {
+pub(super) async fn require<C: GenericClient>(db: &C, h: &HeaderMap) -> Res<()> {
     db.query_opt(
         "SELECT 1 FROM operator_sessions WHERE digest=$1 AND expires>now()",
         &[&digest(auth::token(h)?)],
@@ -106,9 +115,9 @@ pub async fn list(State(app): State<App>, h: HeaderMap) -> Reply {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Change {
-    Create { name: String },
+    Create { name: String, email: Option<String> },
     Rename { id: String, name: String },
-    Reissue { id: String },
+    Reissue { id: String, email: Option<String> },
     Suspend { id: String },
     Resume { id: String },
 }
@@ -123,10 +132,10 @@ fn team_name(value: &str) -> Res<&str> {
 pub async fn change(State(app): State<App>, h: HeaderMap, Json(change): Json<Change>) -> Reply {
     let mut db = app.db().await?;
     let tx = db.transaction().await?;
-    require(&tx, &h).await?;
     auth::lock(&tx).await?;
+    require(&tx, &h).await?;
     let id = match &change {
-        Change::Create { name } => {
+        Change::Create { name, .. } => {
             let id = Uuid::new_v4().to_string();
             tx.execute(
                 "INSERT INTO teams(id,name) VALUES($1,$2)",
@@ -136,7 +145,7 @@ pub async fn change(State(app): State<App>, h: HeaderMap, Json(change): Json<Cha
             id
         }
         Change::Rename { id, .. }
-        | Change::Reissue { id }
+        | Change::Reissue { id, .. }
         | Change::Suspend { id }
         | Change::Resume { id } => id.clone(),
     };
@@ -145,9 +154,10 @@ pub async fn change(State(app): State<App>, h: HeaderMap, Json(change): Json<Cha
         .await?
         .ok_or(BAD)?
         .get(0);
-    let mut result = json!({"id":id});
+    let result = json!({"id":id});
+    let mut invite = None;
     match change {
-        Change::Create { .. } | Change::Reissue { .. } => {
+        Change::Create { email, .. } | Change::Reissue { email, .. } => {
             // Never provide a path to join an established team.
             if !active
                 || id == "default"
@@ -162,7 +172,10 @@ pub async fn change(State(app): State<App>, h: HeaderMap, Json(change): Json<Cha
                 .await?;
             let code = secret();
             tx.execute("INSERT INTO invites(digest,role,expires,team_id) VALUES($1,'admin',now()+interval '7 days',$2)",&[&digest(&code),&id]).await?;
-            result["code"] = json!(code);
+            invite = Some((
+                mail::invite_to(&app, &tx, "operator", email.as_deref()).await?,
+                code,
+            ));
         }
         Change::Rename { name, .. } => {
             tx.execute(
@@ -179,6 +192,7 @@ pub async fn change(State(app): State<App>, h: HeaderMap, Json(change): Json<Cha
             )
             .await?;
             if !next {
+                tx.execute("DELETE FROM mail_tokens WHERE owner IN(SELECT id FROM accounts WHERE team_id=$1)", &[&id]).await?;
                 tx.execute("DELETE FROM invites WHERE team_id=$1", &[&id])
                     .await?;
                 tx.execute("DELETE FROM sessions WHERE account IN(SELECT id FROM accounts WHERE team_id=$1)",&[&id]).await?;
@@ -192,6 +206,10 @@ pub async fn change(State(app): State<App>, h: HeaderMap, Json(change): Json<Cha
         }
     }
     tx.commit().await?;
+    drop(db);
     app.changed(&id);
+    if let Some((delivery, code)) = invite {
+        return mail::invitation(delivery, code, result).await;
+    }
     Ok(Json(result))
 }

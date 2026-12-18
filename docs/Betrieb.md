@@ -1,4 +1,4 @@
-# Betrieb von ProDo 1.3
+# Betrieb von ProDo 1.4
 
 ## Lokaler Teamserver
 
@@ -56,12 +56,31 @@ Melde dich anschließend auf weiteren Geräten mit derselben Serveradresse und d
 
 ### Betreiber und weitere Teams
 
-Öffne `/?verwaltung` über **Verwaltung** auf der Loginseite. Zur Ersteinrichtung benötigst du `PRODO_OPERATOR_TOKEN` aus dem App-Container. Verwende dafür mindestens 32 zufällige Zeichen und einen anderen Wert als für `PRODO_SETUP_TOKEN`. `tools/init-env.mjs` erzeugt beide Werte für Neuinstallationen. Lege einen eigenen Benutzernamen und ein eigenes Passwort für die Verwaltung fest. Der Code ist nur einmal gültig. Das Passwort wird als Argon2id-Hash in PostgreSQL abgelegt. Eine Betreibersitzung läuft nach einer Stunde ab. Es gibt keinen automatischen Passwort-Reset.
+Öffne `/?verwaltung` über **Verwaltung** auf der Loginseite. Zur Ersteinrichtung benötigst du `PRODO_OPERATOR_TOKEN` aus dem App-Container. Verwende dafür mindestens 32 zufällige Zeichen und einen anderen Wert als für `PRODO_SETUP_TOKEN`. `tools/init-env.mjs` erzeugt beide Werte für Neuinstallationen. Lege einen eigenen Benutzernamen und ein eigenes Passwort für die Verwaltung fest. Der Code ist nur einmal gültig. Das Passwort wird als Argon2id-Hash in PostgreSQL abgelegt. Eine Betreibersitzung läuft nach einer Stunde ab.
 
-* **Team anlegen** erstellt eine Einladung für den ersten Team-Admin. Gib den Einmalcode und den Link `/?einladung` vertraulich weiter. Der Code gilt sieben Tage. Bis zur ersten Registrierung kannst du über **Neuer Code** den alten ersetzen. Danach lädt ausschließlich die Teamleitung weitere Personen über **Team → Person einladen** ein. Der Versand erfolgt manuell.
+* **Team anlegen** erstellt eine Einladung für den ersten Team-Admin. Gib den Einmalcode und den Link `/?einladung` vertraulich weiter. Der Code gilt sieben Tage. Bis zur ersten Registrierung kannst du über **Neuer Code** den alten ersetzen. Danach lädt ausschließlich die Teamleitung weitere Personen über **Team → Person einladen** ein. Bei konfiguriertem Mailversand kannst du für beide Einladungen die E-Mail-Adresse eintragen. Ohne Adresse bleibt die manuelle Weitergabe möglich.
 * Die Verwaltung zeigt Teamnamen und Status. Sie erlaubt Umbenennen, Sperren und Freigeben. Sperren beendet Teamsitzungen, widerruft MCP-Zugänge und verwirft offene Einladungen. Eine spätere Freigabe erfordert eine neue Anmeldung. Lokal vorhandene Kopien lassen sich nicht aus der Ferne löschen.
 * Das Hauptteam nutzt weiterhin `PRODO_SETUP_TOKEN`. Bei einem Upgrade bleiben bisherige Konten, Sitzungen, Projekte, Anhänge und der Versionszähler dem Hauptteam zugeordnet. Ab der ersten Nutzung mehrerer Teams darf keine ältere Serverversion mehr auf diese Datenbank zugreifen. Sichere Datenbank und Dateien vor der Migration zusammen.
 * Teamkonten gehören jeweils zu einem Team. Benutzernamen sind serverweit eindeutig. Der Betreiber hat einen eigenen Anmeldebereich. Er braucht für die Arbeit im Hauptteam ein separates Teamkonto.
+
+## Mailversand
+
+Für den Versand benötigt nur der Dienst **app** Zugang zum Postfach. Der [Mittwald-Mailserver](https://www.mittwald.de/faq/e-mail/grundeinstellungen/e-mail-client-einrichten) verwendet für Anwendungen direktes TLS auf Port 465. Im mStudio die Umgebungsvariablen des Containers setzen und den Dienst neu erstellen.
+
+| Variable | Wert |
+|---|---|
+| `PRODO_PUBLIC_URL` | HTTPS-Adresse der App ohne Pfad, etwa `https://prodo.example.org` |
+| `PRODO_MAIL_FROM` | Absenderadresse des eigenen Postfachs |
+| `PRODO_SMTP_USER` | Benutzername des Postfachs bei Mittwald |
+| `PRODO_SMTP_PASSWORD` | Eigenes Postfachpasswort, nur in der geschützten Serverkonfiguration |
+| `PRODO_SMTP_HOST` | `mail.agenturserver.de` |
+| `PRODO_SMTP_PORT` | `465` |
+
+Beim Start prüft der Dienst die Anmeldung ohne Nachrichten zu verschicken. Im Log steht bei Erfolg `ProDo SMTP login OK`. Ein leeres SMTP-Passwort deaktiviert den Versand. Der Server erstellt Links nur für die konfigurierte HTTPS-Adresse. Bei einer direkten Ablehnung durch den Mailserver zeigt die App den Einladungscode zur manuellen Weitergabe an. Spätere Unzustellbarkeitsmeldungen im Postfach prüfen.
+
+**Eigene Adresse bestätigen** geht unter **Team → E-Mail für Passwort-Reset** und separat im Betreiberbereich. Aktuelles Passwort eingeben und den zwölfstelligen Code aus der E-Mail innerhalb von 15 Minuten bestätigen. Bis dahin bleibt eine zuvor bestätigte Adresse gültig. Eine Einladung allein hinterlegt keine Adresse. Die persönliche Wiederherstellungsadresse wird in der Datenbank und in Sicherungen gespeichert und gelangt nicht in die Team-Synchronisation.
+
+**Passwort vergessen?** auf der jeweiligen Web-Anmeldung fordert mit dem Benutzernamen einen einmaligen Link an. Der Link gilt 15 Minuten. Nach zwei Minuten kann ein neuer Link angefordert werden, der den vorherigen ersetzt. Nach erfolgreicher Änderung erlöschen alle Sitzungen und MCP-Zugänge dieses Kontos. Ohne zuvor bestätigte Adresse gibt es keinen automatischen Reset. Richte die Wiederherstellung vor allem für das Betreiberkonto direkt nach der Erstanmeldung ein.
 
 ## Sicherung und Wiederherstellung
 
@@ -94,4 +113,4 @@ Prüfe Anmeldung, Anhänge und Schreibzugriff. Verwende danach eine neue Shell f
 
 ## Hinweise zum Einsatz
 
-Die Anwendung trennt Teamdaten im gemeinsamen Stack. Betreiberzugänge können über ProDo keine Boards einsehen. Wer die Hosting-Umgebung, die Datenbank oder die Sicherungen kontrolliert, kann technisch auf die Daten zugreifen. Die Inhalte sind nicht Ende-zu-Ende verschlüsselt. Aktuell gibt es eine einzelne Anwendungsinstanz, lokale Konten und Einmalcodes. Für einen öffentlichen Betrieb fehlen eine unabhängige Sicherheitsprüfung, ein automatisierter Passwort-Reset und eine Überwachung des Speicherverbrauchs. Über Umgebungsvariablen konfigurierte Diensteschlüssel gelten für schreibberechtigte Mitglieder des Hauptteams. Andere Teams verwenden eigene Sitzungsschlüssel. Auch bei leeren Umgebungsvariablen können sie persönliche OpenAI- und Pexafy-Schlüssel verwenden. Kläre vor dem Einsatz, welche Boarddaten das Team an externe Dienste übermitteln darf.
+Die Anwendung trennt Teamdaten im gemeinsamen Stack. Betreiberzugänge können über ProDo keine Boards einsehen. Wer die Hosting-Umgebung, die Datenbank oder die Sicherungen kontrolliert, kann technisch auf die Daten zugreifen. Die Inhalte sind nicht Ende-zu-Ende verschlüsselt. Aktuell gibt es eine einzelne Anwendungsinstanz, lokale Konten und Einmalcodes. Für einen öffentlichen Betrieb fehlen eine unabhängige Sicherheitsprüfung und eine Überwachung des Speicherverbrauchs. Über Umgebungsvariablen konfigurierte Diensteschlüssel gelten für schreibberechtigte Mitglieder des Hauptteams. Andere Teams verwenden eigene Sitzungsschlüssel. Auch bei leeren Umgebungsvariablen können sie persönliche OpenAI- und Pexafy-Schlüssel verwenden. Kläre vor dem Einsatz, welche Boarddaten das Team an externe Dienste übermitteln darf.

@@ -170,6 +170,17 @@
     transform: rotate(1turn);
   }
 }
+.forgot-password {
+  color: var(--accent);
+  align-self: flex-end;
+  font-size: 13px;
+  margin: -12px 0 -8px;
+  padding: 4px 0;
+}
+.forgot-password:hover {
+  text-decoration: underline;
+  background: transparent;
+}
 .entry-switch {
   color: var(--accent);
   font-size: 13px;

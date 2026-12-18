@@ -98,7 +98,13 @@ function connectionPanel() {
             schema: 1,
             title: name,
             people: [{ id: uid(), name: fd.get('label').trim() }],
-            projects: [{ id: uid(), name, boards: [newBoard('Aufgaben', 0, fd.get('layout'))] }],
+            projects: [
+              {
+                id: uid(),
+                name,
+                boards: [newBoard('Aufgaben', 0, fd.get('layout'))],
+              },
+            ],
           };
           switchWorkspace(null);
         },
@@ -118,8 +124,11 @@ function connectionPanel() {
     }
     submitting(form, async () => {
       if (session) {
-        try { await request('logout', {}); }
-        catch (err) { if (err.status !== 401) throw err; }
+        try {
+          await request('logout', {});
+        } catch (err) {
+          if (err.status !== 401) throw err;
+        }
       }
       clearListDrafts();
       clearChats(chatOwner());
@@ -184,7 +193,7 @@ function loginPanel(register) {
 }
 function teamAdmin() {
   const admin = team.me.role === 'admin';
-  panel(
+  const form = panel(
     team.me.teamName || 'Team',
     `<div class="people-list">${data.people
       .map(
@@ -197,8 +206,10 @@ function teamAdmin() {
       )
       .join('')}</div>
     ${admin ? btn('access', 'UserPlus', 'Person einladen', 'plain') : ''}
+    ${emailButton()}
     ${btn('connection', 'Globe', 'Arbeitsbereich wechseln', 'option')}`,
   );
+  if (session) wireEmail(form, false, session, team.url);
 }
 function accessPanel(p) {
   const form = panel(
@@ -206,6 +217,7 @@ function accessPanel(p) {
     `
     ${field('Rolle', select('role', roleOptions, p?.role || 'member'))}
     ${field('Projektzugriff', select('scope', [['', 'Alle Projekte'], ...data.projects.map((x) => [x.id, x.name])], p?.scope || ''))}
+    ${p ? '' : inviteEmail()}
     ${p ? `<label class="tick"><input name="active" type="checkbox" ${p.active ? 'checked' : ''}>Zugang aktiv</label>` : '<p class="hint">Ein Code gilt sieben Tage und kann einmal verwendet werden.</p>'}`,
     p ? 'Speichern' : 'Code erstellen',
     (fd, f) =>
@@ -213,17 +225,23 @@ function accessPanel(p) {
         const role = fd.get('role'),
           scope = fd.get('scope') || null;
         if (p) {
-          await request('access', { role, scope, id: p.id, active: fd.has('active') });
+          await request('access', {
+            role,
+            scope,
+            id: p.id,
+            active: fd.has('active'),
+          });
           dialog.close();
           notify('Zugang aktualisiert');
           scheduleSync(10);
         } else {
-          const result = await request('invite', { role, scope });
-          displaySecret(
-            'Einladungscode',
-            result.code,
-            'Den Code zusammen mit ' + team.url + '/?einladung vertraulich weitergeben. Er gilt einmalig für sieben Tage.',
-          );
+          const url = team.url;
+          const result = await request('invite', {
+            role,
+            scope,
+            email: fd.get('email'),
+          });
+          showInvitation(result, url);
         }
       }),
   );
@@ -234,6 +252,7 @@ function accessPanel(p) {
     if (scope.disabled) scope.value = '';
   };
   role.onchange();
+  if (!p) wireInvite(form, team.url);
 }
 function importPanel() {
   panel(

@@ -33,12 +33,14 @@ async function startOperator(page, stop) {
         ${input('password', '', `type="password" required minlength="12" maxlength="160" autocomplete="${configured ? 'current-password' : 'new-password'}"`)}
         <button type="button" class="entry-eye" aria-label="Passwort anzeigen">${icon('Eye', 18)}</button></div>`,
       )}
+      ${configured ? forgotButton() : ''}
       <p class="entry-error" role="alert"></p>
       <button type="submit" class="echo">${configured ? 'Anmelden' : 'Betreiberkonto erstellen'}${icon('ArrowRight', 18)}</button>
       <a class="entry-switch" href="/">Zur Team-Anmeldung</a>
     </form>`;
     const form = $('form', area);
     passwordToggle(form);
+    if (configured) wireForgot(form, true);
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (form.hasAttribute('aria-busy')) return;
@@ -71,15 +73,8 @@ async function startOperator(page, stop) {
     try {
       const result = await call('/teams', body);
       // Display a newly issued code even when the subsequent refresh fails.
-      if (result.code) {
-        displaySecret(
-          'Admin einladen',
-          result.code,
-          'Gib den Code mit ' +
-            location.origin +
-            '/?einladung vertraulich weiter. Er gilt einmalig für sieben Tage und wird nur jetzt angezeigt.',
-        );
-      } else dialog.close();
+      if (result.code || result.sent) showInvitation(result, location.origin, true);
+      else dialog.close();
       try {
         showTeams((await call('/teams')).teams);
       } catch {
@@ -101,6 +96,7 @@ async function startOperator(page, stop) {
     page.innerHTML = `<div class="ops">
       <div class="ops-bar"><div><img src="assets/prodo.svg" width="30" height="30" alt="">ProDo</div>
         <a href="/">Zum Team-Login</a>
+        ${emailButton()}
         <button class="plain" id="operator-logout">${icon('Lock', 15)} Abmelden</button>
       </div>
       <div class="ops-heading"><h1 id="entry-heading">Teams</h1>
@@ -119,6 +115,7 @@ async function startOperator(page, stop) {
         )
         .join('')}</ul>
     </div>`;
+    wireEmail(page, true, token, location.origin);
     $('#operator-logout').onclick = async () => {
       try {
         await call('/logout', {});
@@ -128,12 +125,22 @@ async function startOperator(page, stop) {
       }
     };
     $('#create-team').onclick = () =>
-      panel(
-        'Team anlegen',
-        field('Teamname', nameInput()) +
-          '<p class="hint">Du erhältst einen einmaligen Code für die erste Teamleitung. Diese Person verwaltet danach die Mitglieder.</p>',
-        'Team und Code erstellen',
-        (fd, form) => submitting(form, () => change({ action: 'create', name: fd.get('label') })),
+      wireInvite(
+        panel(
+          'Team anlegen',
+          field('Teamname', nameInput()) +
+            inviteEmail() +
+            '<p class="hint">Die erste Teamleitung verwaltet die Mitglieder. Ohne E-Mail-Adresse erhältst du einen einmaligen Einladungscode.</p>',
+          'Team und Code erstellen',
+          (fd, form) =>
+            submitting(form, () =>
+              change({
+                action: 'create',
+                name: fd.get('label'),
+                email: fd.get('email'),
+              }),
+            ),
+        ),
       );
     for (const button of $$('[data-action]', page))
       button.onclick = () => {
@@ -149,15 +156,26 @@ async function startOperator(page, stop) {
           ],
           resume: ['Team freigeben', 'Die Mitglieder können sich wieder anmelden.', 'Team freigeben'],
         }[action];
-        panel(
+        const form = panel(
           title,
-          action === 'rename' ? content : `<h3>${esc(t.name)}</h3><p class="hint">${content}</p>`,
+          action === 'rename'
+            ? content
+            : `<h3>${esc(t.name)}</h3><p class="hint">${content}</p>${action === 'reissue' ? inviteEmail() : ''}`,
           submit,
           (fd, form) =>
             submitting(form, () =>
-              change({ action, id: t.id, ...(action === 'rename' ? { name: fd.get('label') } : {}) }),
+              change({
+                action,
+                id: t.id,
+                ...(action === 'rename'
+                  ? { name: fd.get('label') }
+                  : action === 'reissue'
+                    ? { email: fd.get('email') }
+                    : {}),
+              }),
             ),
         );
+        if (action === 'reissue') wireInvite(form);
       };
   }
 }

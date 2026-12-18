@@ -1,6 +1,6 @@
 # ProDo · ProjectDocumentation
 
-ProDo 1.3.0 für Windows und kleine Teams. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
+ProDo 1.4.0 für Windows und kleine Teams. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
 
 ## Start
 
@@ -22,13 +22,14 @@ Entpacke das Windows-Paket und starte `ProDo.exe`. Das Paket findest du unter [G
 
 Im Browser startet ProDo mit der Anmeldung. **Demo starten** öffnet einen getrennten Beispielbereich. Änderungen in der Demo verfallen beim Neuladen. Für gespeicherte Teamdaten prüft ProDo beim Seitenaufruf die Sitzung. Die Desktop-App startet weiterhin lokal.
 
-Über **Verwaltung** kannst du mit einem separaten Betreiberkonto Teams anlegen und deren erste Admins per Code einladen. Die [Anleitung zur Teamverwaltung](docs/Betrieb.md#betreiber-und-weitere-teams) beschreibt die Einrichtung mit `PRODO_OPERATOR_TOKEN` und die Grenzen der Datentrennung.
+Über **Verwaltung** kannst du mit einem separaten Betreiberkonto Teams anlegen und deren erste Admins per Code oder E-Mail einladen. Die [Anleitung zur Teamverwaltung](docs/Betrieb.md#betreiber-und-weitere-teams) beschreibt die Einrichtung mit `PRODO_OPERATOR_TOKEN` und die Grenzen der Datentrennung.
 
 Der lokale Docker-Stack ist unter [http://127.0.0.1:4781](http://127.0.0.1:4781) erreichbar, solange Docker läuft. Für einen anderen Rechner ist eine eigene HTTPS-Adresse erforderlich.
 
 1. Öffne in der App **Profil → Einladung oder Einrichtungscode verwenden**. Im Browser befindet sich derselbe Eintrag unter der Anmeldung.
 2. Verwende einmalig `PRODO_SETUP_TOKEN` aus der lokalen `.env` oder den [Umgebungsvariablen des Mittwald-Containers **app**](docs/Betrieb.md#erster-zugang). Lege Namen, Benutzername und ein eigenes Passwort mit mindestens zwölf Zeichen fest. Der erste Zugang erhält die Adminrolle.
-3. Über **Team → Person einladen** kannst du eine Rolle und ein Projekt auswählen. Teile den einmaligen Code und die Serveradresse vertraulich mit der eingeladenen Person. Codes gelten sieben Tage.
+3. Über **Team → Person einladen** kannst du eine Rolle und ein Projekt auswählen. Gib eine E-Mail-Adresse an oder teile den einmaligen Code und die Serveradresse vertraulich mit der eingeladenen Person. Codes gelten sieben Tage.
+4. Bei [aktiviertem Mailversand](docs/Betrieb.md#mailversand) bestätigst du unter **Team → E-Mail für Passwort-Reset** deine eigene Adresse. Für das Betreiberkonto gibt es dieselbe Funktion in der Verwaltung. Bei Bedarf wähle auf der jeweiligen Web-Anmeldung **Passwort vergessen?**.
 4. Zum Übernehmen eines lokalen Projekts nutze im Team unter **Profil** die Funktion **Lokales Projekt ins Team kopieren**. Die Kopie enthält Karten, Kommentare und Anhänge. Lokale Zuweisungen und personenbezogene Regeln entfallen. Anschließend entwickeln sich lokale und gemeinsame Kopie unabhängig voneinander.
 
 Adminzugänge verwalten Rollen und Zugänge. Mitglieder bearbeiten freigegebene Projekte. Gäste können lesen und Dateien herunterladen. Profilnamen sind für die Teamzuordnung im ganzen Team sichtbar.

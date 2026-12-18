@@ -15,6 +15,7 @@ use tokio_postgres::NoTls;
 use tower_http::{cors::CorsLayer, services::ServeDir, set_header::SetResponseHeaderLayer};
 use uuid::Uuid;
 mod auth;
+mod mail;
 mod openai_keys;
 mod operator;
 mod scheduler;
@@ -28,6 +29,7 @@ struct App {
     hash_slots: Arc<Semaphore>,
     api_slots: Arc<Semaphore>,
     keys: openai_keys::SessionKeys,
+    mail: Option<Arc<mail::Mailer>>,
 }
 struct ErrMsg(StatusCode, &'static str);
 impl IntoResponse for ErrMsg {
@@ -162,6 +164,7 @@ async fn main() {
         hash_slots: Arc::new(Semaphore::new(3)),
         api_slots: Arc::new(Semaphore::new(3)),
         keys: openai_keys::SessionKeys::new(),
+        mail: mail::Mailer::configured(),
     };
     tokio::fs::create_dir_all(&app.files).await.unwrap();
     for _ in 0..30 {
@@ -178,6 +181,9 @@ async fn main() {
         .await
         .unwrap();
     scheduler::start(app.clone());
+    if let Some(mail) = app.mail.clone() {
+        tokio::spawn(async move { mail.check().await });
+    }
     let cors = CorsLayer::new()
         .allow_origin([
             HeaderValue::from_static("http://tauri.localhost"),
@@ -195,6 +201,9 @@ async fn main() {
     };
     let router=Router::new()
         .route("/health",get(health))
+        .route("/api/mail",get(mail::status).post(mail::account).layer(DefaultBodyLimit::max(4096)))
+        .route("/api/forgot",post(mail::forgot).layer(DefaultBodyLimit::max(4096)))
+        .route("/api/reset",post(mail::reset).layer(DefaultBodyLimit::max(4096)))
         .route("/api/operator",get(operator::status).post(operator::login).layer(DefaultBodyLimit::max(4096)))
         .route("/api/operator/logout",post(operator::logout))
         .route("/api/operator/teams",get(operator::list).post(operator::change).layer(DefaultBodyLimit::max(4096)))

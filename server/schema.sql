@@ -41,3 +41,12 @@ CREATE TABLE IF NOT EXISTS operator_account (
 CREATE TABLE IF NOT EXISTS operator_sessions (
     digest text PRIMARY KEY, expires timestamptz NOT NULL
 );
+
+-- Private account data never enters the board snapshot.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS recovery_email text;
+ALTER TABLE operator_account ADD COLUMN IF NOT EXISTS recovery_email text;
+CREATE TABLE IF NOT EXISTS mail_tokens (
+    owner text NOT NULL, purpose text NOT NULL CHECK (purpose IN ('verify','reset')),
+    digest text UNIQUE NOT NULL, email text NOT NULL, expires timestamptz NOT NULL,
+    PRIMARY KEY (owner,purpose)
+);

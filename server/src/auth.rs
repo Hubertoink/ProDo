@@ -186,7 +186,7 @@ pub async fn login(State(app): State<App>, Json(c): Json<Credentials>) -> Reply 
     let tx = db.transaction().await?;
     lock(&tx).await?;
     let account_id: String = row.get(0);
-    tx.query_opt("SELECT 1 FROM accounts a JOIN teams t ON a.team_id=t.id WHERE a.id=$1 AND a.active AND t.active",&[&account_id]).await?.ok_or(UNAUTHORIZED)?;
+    tx.query_opt("SELECT 1 FROM accounts a JOIN teams t ON a.team_id=t.id WHERE a.id=$1 AND a.password=$2 AND a.active AND t.active",&[&account_id, &row.get::<_,String>(1)]).await?.ok_or(UNAUTHORIZED)?;
     tx.execute(
         "DELETE FROM login_attempts WHERE account_hash=$1",
         &[&account],
@@ -222,6 +222,7 @@ pub async fn logout(State(app): State<App>, headers: HeaderMap) -> Reply {
 }
 #[derive(Deserialize)]
 pub struct Access {
+    email: Option<String>,
     role: String,
     scope: Option<String>,
     id: Option<String>,
@@ -253,6 +254,7 @@ pub async fn invite(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>)
     let admin = actor(&db, &h).await?;
     admin.admin()?;
     validate(&db, &admin.team, &a).await?;
+    let delivery = mail::invite_to(&app, &db, &admin.team, a.email.as_deref()).await?;
     let code = secret();
     db.execute(
         "INSERT INTO invites(digest,role,scope,expires,team_id) VALUES($1,$2,$3,now()+interval '7 days',$4)",
@@ -260,7 +262,8 @@ pub async fn invite(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>)
     )
     .await?;
     db.commit().await?;
-    Ok(Json(json!({"code":code})))
+    drop(connection);
+    mail::invitation(delivery, code, json!({})).await
 }
 pub async fn access(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>) -> Reply {
     let mut db = app.db().await?;
@@ -285,6 +288,8 @@ pub async fn access(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>)
         return Err(BAD);
     }
     if !active {
+        tx.execute("DELETE FROM mail_tokens WHERE owner=$1", &[&id])
+            .await?;
         tx.execute("DELETE FROM sessions WHERE account=$1", &[&id])
             .await?;
     }
