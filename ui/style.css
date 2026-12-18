@@ -482,12 +482,12 @@ h1 {
   mix-blend-mode: screen;
   opacity: 0.37;
 }
-.echo:where(:not([data-act='assist'])):hover,
+.echo:where(:not([data-act='assist'], .entry-form .echo)):hover,
 .primary:hover {
   transform: translateY(-1px);
   box-shadow: 0 5px 16px #2f1e582b;
 }
-.echo:where(:not([data-act='assist'])):hover:before {
+.echo:where(:not([data-act='assist'], .entry-form .echo)):hover:before {
   transform: scale(1.13) translateX(4px);
 }
 /* The two arcs travel in opposite directions beneath a stationary label.
@@ -509,18 +509,18 @@ h1 {
 }
 @supports (width: calc(1px * sin(1turn))) {
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .toptitle .echo::before {
+    :is(.toptitle, .entry-form) .echo::before {
       --drift: sin(var(--warp-angle));
       --pulse: calc(1 - cos(var(--warp-angle)));
       --upper-arc: calc(62% + 23% * var(--drift)) calc(-19% + 5% * var(--pulse));
       --lower-arc: calc(39% - 25% * var(--drift)) calc(122% - 6% * var(--pulse));
       animation: assistant-warp 3.3s linear infinite paused;
     }
-    .toptitle .echo::after {
+    :is(.toptitle, .entry-form) .echo::after {
       animation: assistant-grain 0.36s steps(4) infinite paused;
     }
-    .toptitle .echo:hover::before,
-    .toptitle .echo:hover::after {
+    :is(.toptitle, .entry-form) .echo:hover::before,
+    :is(.toptitle, .entry-form) .echo:hover::after {
       animation-play-state: running;
     }
   }

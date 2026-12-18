@@ -51,20 +51,21 @@ impl SessionKeys {
         Ok(())
     }
 }
-pub fn configured(service: &str) -> Res<String> {
-    Ok(env::var(providers::env_name(service).ok_or(BAD)?)
-        .unwrap_or_default()
-        .trim()
-        .to_owned())
+pub fn configured(service: &str, team: &str) -> Res<String> {
+    let variable = providers::env_name(service).ok_or(BAD)?;
+    if team != "default" {
+        return Ok(String::new());
+    }
+    Ok(env::var(variable).unwrap_or_default().trim().to_owned())
 }
-fn info(app: &App, h: &HeaderMap, service: &str) -> Reply {
+fn info(app: &App, h: &HeaderMap, service: &str, team: &str) -> Reply {
     let personal = app.keys.personal(h, service)?.is_some();
     let mut result =
-        json!({"personal":personal,"configured":personal||!configured(service)?.is_empty()});
+        json!({"personal":personal,"configured":personal||!configured(service,team)?.is_empty()});
     if service == "openai" {
         result["model"] = json!(providers::model());
     } else {
-        result["pexels"] = json!(!configured("pexels")?.is_empty());
+        result["pexels"] = json!(!configured("pexels", team)?.is_empty());
     }
     Ok(Json(result))
 }
@@ -73,8 +74,9 @@ pub async fn status(
     axum::Extension(service): axum::Extension<&'static str>,
     h: HeaderMap,
 ) -> Reply {
-    auth::actor(&app.db().await?, &h).await?.writer()?;
-    info(&app, &h, service)
+    let user = auth::actor(&app.db().await?, &h).await?;
+    user.writer()?;
+    info(&app, &h, service, &user.team)
 }
 pub async fn configure(
     State(app): State<App>,
@@ -99,5 +101,5 @@ pub async fn configure(
         };
         app.keys.0.lock().map_err(|_| FAILED)?.insert(slot, record);
     }
-    info(&app, &h, service)
+    info(&app, &h, service, &user.team)
 }

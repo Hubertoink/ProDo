@@ -1,4 +1,4 @@
-# Betrieb von ProDo 1.2
+# Betrieb von ProDo 1.3
 
 ## Lokaler Teamserver
 
@@ -54,6 +54,15 @@ Der Sicherungsdienst liest die Anhänge in `/data/files` und schreibt Archive na
 
 Melde dich anschließend auf weiteren Geräten mit derselben Serveradresse und deinem Benutzernamen und Passwort an. Weitere Personen erhalten über **Team → Person einladen** je einen eigenen Einmalcode, gültig für sieben Tage. Der Mittwald-API-Schlüssel dient ausschließlich der Hosting-Verwaltung.
 
+### Betreiber und weitere Teams
+
+Öffne `/?verwaltung` über **Verwaltung** auf der Loginseite. Zur Ersteinrichtung benötigst du `PRODO_OPERATOR_TOKEN` aus dem App-Container. Verwende dafür mindestens 32 zufällige Zeichen und einen anderen Wert als für `PRODO_SETUP_TOKEN`. `tools/init-env.mjs` erzeugt beide Werte für Neuinstallationen. Lege einen eigenen Benutzernamen und ein eigenes Passwort für die Verwaltung fest. Der Code ist nur einmal gültig. Das Passwort wird als Argon2id-Hash in PostgreSQL abgelegt. Eine Betreibersitzung läuft nach einer Stunde ab. Es gibt keinen automatischen Passwort-Reset.
+
+* **Team anlegen** erstellt eine Einladung für den ersten Team-Admin. Gib den Einmalcode und den Link `/?einladung` vertraulich weiter. Der Code gilt sieben Tage. Bis zur ersten Registrierung kannst du über **Neuer Code** den alten ersetzen. Danach lädt ausschließlich die Teamleitung weitere Personen über **Team → Person einladen** ein. Der Versand erfolgt manuell.
+* Die Verwaltung zeigt Teamnamen und Status. Sie erlaubt Umbenennen, Sperren und Freigeben. Sperren beendet Teamsitzungen, widerruft MCP-Zugänge und verwirft offene Einladungen. Eine spätere Freigabe erfordert eine neue Anmeldung. Lokal vorhandene Kopien lassen sich nicht aus der Ferne löschen.
+* Das Hauptteam nutzt weiterhin `PRODO_SETUP_TOKEN`. Bei einem Upgrade bleiben bisherige Konten, Sitzungen, Projekte, Anhänge und der Versionszähler dem Hauptteam zugeordnet. Ab der ersten Nutzung mehrerer Teams darf keine ältere Serverversion mehr auf diese Datenbank zugreifen. Sichere Datenbank und Dateien vor der Migration zusammen.
+* Teamkonten gehören jeweils zu einem Team. Benutzernamen sind serverweit eindeutig. Der Betreiber hat einen eigenen Anmeldebereich. Er braucht für die Arbeit im Hauptteam ein separates Teamkonto.
+
 ## Sicherung und Wiederherstellung
 
 Die Volumes `postgres` und `files` enthalten Datenbank und Binärdaten. `backups` enthält sieben Tagesplätze. Der Sicherungsdienst startet beim Hochfahren, danach alle 24 Stunden. Er erstellt zuerst einen PostgreSQL-Dump, dann ein Archiv mit Dump und unveränderlichen Dateiinhalten. Der Tagesplatz wird erst nach erfolgreicher Erstellung ersetzt. Beim Neustart am selben UTC-Wochentag wird dieser Platz erneut verwendet.
@@ -85,4 +94,4 @@ Prüfe Anmeldung, Anhänge und Schreibzugriff. Verwende danach eine neue Shell f
 
 ## Hinweise zum Einsatz
 
-Eine Instanz besteht aus einem Team. Mehrere unabhängige Teams erhalten getrennte Stacks. Aktuell gibt es eine einzelne Anwendungsinstanz, lokale Konten und Einmalcodes. Für einen öffentlichen Betrieb fehlen eine unabhängige Sicherheitsprüfung, ein automatisierter Passwort-Reset und eine Überwachung des Speicherverbrauchs. Über Umgebungsvariablen konfigurierte Diensteschlüssel gelten für alle schreibberechtigten Teammitglieder. Auch bei leeren Umgebungsvariablen können sie persönliche OpenAI- und Pexafy-Schlüssel verwenden. Kläre vor dem Einsatz, welche Boarddaten das Team an externe Dienste übermitteln darf.
+Die Anwendung trennt Teamdaten im gemeinsamen Stack. Betreiberzugänge können über ProDo keine Boards einsehen. Wer die Hosting-Umgebung, die Datenbank oder die Sicherungen kontrolliert, kann technisch auf die Daten zugreifen. Die Inhalte sind nicht Ende-zu-Ende verschlüsselt. Aktuell gibt es eine einzelne Anwendungsinstanz, lokale Konten und Einmalcodes. Für einen öffentlichen Betrieb fehlen eine unabhängige Sicherheitsprüfung, ein automatisierter Passwort-Reset und eine Überwachung des Speicherverbrauchs. Über Umgebungsvariablen konfigurierte Diensteschlüssel gelten für schreibberechtigte Mitglieder des Hauptteams. Andere Teams verwenden eigene Sitzungsschlüssel. Auch bei leeren Umgebungsvariablen können sie persönliche OpenAI- und Pexafy-Schlüssel verwenden. Kläre vor dem Einsatz, welche Boarddaten das Team an externe Dienste übermitteln darf.

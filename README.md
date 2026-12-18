@@ -1,6 +1,6 @@
 # ProDo · ProjectDocumentation
 
-ProDo 1.2.1 für Windows und kleine Teams. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
+ProDo 1.3.0 für Windows und kleine Teams. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
 
 ## Start
 
@@ -19,6 +19,10 @@ Entpacke das Windows-Paket und starte `ProDo.exe`. Das Paket findest du unter [G
 * **Kalender** zeigt Karten mit Frist im gewählten Monat. Beim Anklicken öffnet sich die Karte.
 
 ## Team
+
+Im Browser startet ProDo mit der Anmeldung. **Demo starten** öffnet einen getrennten Beispielbereich. Änderungen in der Demo verfallen beim Neuladen. Für gespeicherte Teamdaten prüft ProDo beim Seitenaufruf die Sitzung. Die Desktop-App startet weiterhin lokal.
+
+Über **Verwaltung** kannst du mit einem separaten Betreiberkonto Teams anlegen und deren erste Admins per Code einladen. Die [Anleitung zur Teamverwaltung](docs/Betrieb.md#betreiber-und-weitere-teams) beschreibt die Einrichtung mit `PRODO_OPERATOR_TOKEN` und die Grenzen der Datentrennung.
 
 Der lokale Docker-Stack ist unter [http://127.0.0.1:4781](http://127.0.0.1:4781) erreichbar, solange Docker läuft. Für einen anderen Rechner ist eine eigene HTTPS-Adresse erforderlich.
 

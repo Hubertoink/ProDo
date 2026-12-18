@@ -9,12 +9,15 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="dependencies.css">
+  <link rel="stylesheet" href="login.css">
   <script defer src="icons.js"></script>
   <script defer src="model.js"></script>
   <script defer src="app.js"></script>
   <script defer src="panels.js"></script>
   <script defer src="sync.js"></script>
   <script defer src="team.js"></script>
+  <script defer src="login.js"></script>
+  <script defer src="operator.js"></script>
   <script defer src="features.js"></script>
   <script defer src="lists.js"></script>
   <script defer src="engine.js"></script>
@@ -25,7 +28,12 @@
   <script defer src="widgets.js"></script>
 </head>
 <body>
-  <div id="shell">
+  <section id="entry" aria-labelledby="entry-heading" hidden></section>
+  <div id="demo-bar" hidden>
+    <span>Demo <span>· Änderungen bleiben bis zum Neuladen</span></span>
+    <button type="button">Demo beenden</button>
+  </div>
+  <div id="shell" hidden>
     <aside id="sidebar" aria-label="Navigation"></aside>
     <div id="scrim"></div>
     <main>

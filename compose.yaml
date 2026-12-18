@@ -1,13 +1,14 @@
 services:
   app:
     build: .
-    image: prodo-app:1.2
+    image: prodo-app:1.3
     restart: unless-stopped
     ports:
       - "127.0.0.1:${PRODO_PORT:-4781}:8080"
     environment:
       DATABASE_URL: postgresql://prodo:${POSTGRES_PASSWORD:?}@database:5432/prodo
       PRODO_SETUP_TOKEN: ${PRODO_SETUP_TOKEN:?}
+      PRODO_OPERATOR_TOKEN: ${PRODO_OPERATOR_TOKEN:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       PEXELS_API_KEY: ${PEXELS_API_KEY:-}
       PEXAFY_API_KEY: ${PEXAFY_API_KEY:-}

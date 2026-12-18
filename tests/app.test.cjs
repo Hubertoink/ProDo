@@ -103,9 +103,9 @@ test('Lokale Karten, Anhänge, Drag & Drop, Suche, Dokumentation und Kalender', 
 async function openTeam(b) {
   const p = await tab(b);
   await p.goto(url);
-  await fill(p, 'login', 'owner');
-  await fill(p, 'password', password);
-  await submit(p);
+  await p.locator('#entry [name=login]').fill('owner');
+  await p.locator('#entry [name=password]').fill(password);
+  await p.locator('#entry [type=submit]').click();
   await p.locator('#connection').filter({ hasText: 'Synchronisiert' }).waitFor();
   return p;
 }
@@ -1045,14 +1045,16 @@ test('Hover in der Kopfzeile bewegt nur das Warp-Muster des Assistenten', async 
   });
   const team = p.locator('.top-people');
   const assistant = p.locator('.toptitle .echo');
-  const colors = () => team.locator('.avatar').evaluateAll((avatars) =>
-    avatars.map((el) => getComputedStyle(el).backgroundColor),
-  );
-  const warp = () => assistant.evaluate((el) => {
-    const arcs = getComputedStyle(el, '::before');
-    const grain = getComputedStyle(el, '::after');
-    return [arcs.backgroundImage, arcs.animationPlayState, grain.animationPlayState];
-  });
+  const colors = () =>
+    team
+      .locator('.avatar')
+      .evaluateAll((avatars) => avatars.map((el) => getComputedStyle(el).backgroundColor));
+  const warp = () =>
+    assistant.evaluate((el) => {
+      const arcs = getComputedStyle(el, '::before');
+      const grain = getComputedStyle(el, '::after');
+      return [arcs.backgroundImage, arcs.animationPlayState, grain.animationPlayState];
+    });
   const teamBox = await team.boundingBox();
   const assistantBox = await assistant.boundingBox();
   const labelBox = await assistant.locator('span').boundingBox();
@@ -1085,3 +1087,82 @@ test('Hover in der Kopfzeile bewegt nur das Warp-Muster des Assistenten', async 
   assert.deepEqual(await assistant.boundingBox(), assistantBox);
   assert.deepEqual(errors, []);
 });
+test(
+  'Web-Login sperrt alte Daten, Demo bleibt flüchtig, Betreiber lädt ein Team ein',
+  { skip: !url || !process.env.PRODO_OPERATOR_TOKEN },
+  async (t) => {
+    const b = await chromium.launch();
+    t.after(() => b.close());
+    const p = await tab(b);
+    p.setDefaultTimeout(9000);
+    const fields = p.locator('#entry');
+    const enter = async (name, value) => fields.locator('[name=' + name + ']').fill(value);
+    const send = () => fields.locator('[type=submit]').click();
+    await p.goto(url);
+    await fields.locator('h1').waitFor();
+    await p.keyboard.press('Escape');
+    await p.keyboard.press('n');
+    await p.mouse.click(10, 10);
+    assert.equal(await p.locator('#shell').isVisible(), false);
+    assert.equal(await p.locator('.task').count(), 0);
+    await p.setViewportSize({ width: 390, height: 745 });
+    await fields.locator('.entry-switch').click();
+    await enter('code', 'ungültig');
+    await enter('login', 'demo-test');
+    await enter('password', password);
+    await enter('label', 'Beispiel');
+    await send();
+    await fields.getByRole('alert').filter({ hasText: 'ungültig' }).waitFor();
+    assert.ok(await fields.evaluate((el) => el.clientWidth === el.scrollWidth));
+    await fields.locator('.entry-switch').click();
+    await p.setViewportSize({ width: 1400, height: 930 });
+    await fields.locator('.entry-demo').click();
+    await act(p, 'add');
+    await fill(p, 'title', 'Flüchtiger Test');
+    await submit(p);
+    await p.locator('.task').filter({ hasText: 'Flüchtiger Test' }).waitFor();
+    assert.equal((await p.evaluate(() => indexedDB.databases())).length, 0);
+    await p.locator('#demo-bar button').click();
+    await fields.locator('.entry-admin').click();
+    await enter('login', 'betreiber');
+    await enter('password', password);
+    await send();
+    await p.locator('#create-team').click();
+    const project = 'Webtest ' + Date.now();
+    await fill(p, 'label', project);
+    await submit(p);
+    const code = await p.locator('dialog textarea[readonly]').inputValue();
+    assert.ok(code.length >= 32);
+    await act(p, 'close');
+    await fields.getByText(project).waitFor();
+    await screenshot(p, 'operator-test');
+    await p.locator('#operator-logout').click();
+    await fields.locator('form').waitFor();
+    await p.goto(url + '/?einladung');
+    await enter('code', code);
+    await enter('label', 'Neue Leitung');
+    await enter('login', crypto.randomUUID());
+    await enter('password', password);
+    await send();
+    await p.locator('.lane').first().waitFor();
+    assert.equal(await p.locator('.task').count(), 0);
+    await act(p, 'team');
+    await p.locator('dialog').getByText(project, { exact: true }).waitFor();
+    await act(p, 'access');
+    await submit(p);
+    await p.locator('dialog textarea[readonly]').waitFor();
+    await act(p, 'close');
+    await p.reload();
+    await p.locator('.lane').first().waitFor();
+    await p.evaluate(() =>
+      sessionStorage.setItem('prodo.session', JSON.stringify({ url: location.origin, token: 'expired' })),
+    );
+    await p.reload();
+    await fields.getByText(/abgelaufen/).waitFor();
+    assert.equal(await p.locator('.lane').count(), 0);
+    await fields.locator('.entry-demo').click();
+    assert.equal(await p.getByText('Neue Leitung').count(), 0);
+    assert.equal(await p.getByText('Flüchtiger Test').count(), 0);
+    assert.deepEqual(errors, []);
+  },
+);

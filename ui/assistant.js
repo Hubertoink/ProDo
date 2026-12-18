@@ -403,6 +403,7 @@ function compilePlan(actions, scope) {
 }
 async function aiPanel(initialPrompt = '', initialScope) {
   if (guest()) return;
+  if (inDemo) return assistPanel();
   const form = panel(
     'Assistent',
     '<div id="ai-history"></div><div class="ai-main"><div id="ai-status" hidden></div><div id="ai-root"><p class="response-status" role="status"><i class="thinking"></i>API-Zugang wird geprüft …</p></div></div>',

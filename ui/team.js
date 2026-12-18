@@ -46,21 +46,22 @@ function displaySecret(title, key, info) {
   };
 }
 function connectionPanel() {
+  if (inDemo) return demoOptions();
   const cache = vault.team;
   const form = panel(
     'Arbeitsbereich',
     `<div class="workspace-choice">
-    ${btn('go-local', 'HardDrive', vault.local.title || deviceLabel, 'option ' + (!team ? 'selected' : ''))}
-    ${(vault.others || []).map((w, i) => btn('other-local', 'HardDrive', w.title || deviceLabel, 'option', i)).join('')}
+    ${!hosted ? btn('go-local', 'HardDrive', vault.local.title || deviceLabel, 'option ' + (!team ? 'selected' : '')) : ''}
+    ${(hosted ? [] : vault.others || []).map((w, i) => btn('other-local', 'HardDrive', w.title || deviceLabel, 'option', i)).join('')}
     ${cache ? btn('go-team', 'Users', cache.workspace.people[0].name + ' · ' + new URL(cache.url).host, 'option ' + (team ? 'selected' : '')) : ''}
     </div>
     ${
       team
         ? `<div class="inset">
-      <h3>${esc(team.workspace.people[0].name)} · ${roleNames[team.me.role]}</h3>
+      <h3>${esc(team.me.teamName || 'Team')} · ${roleNames[team.me.role]}</h3>
       <p>${esc(team.url)}</p><p>${esc(statusText)}</p>
     </div>${session ? btn('refresh', 'RefreshCw', 'Jetzt synchronisieren', 'plain') : btn('login', 'User', 'Erneut anmelden', 'plain')}
-    ${team.me.role !== 'guest' && !team.me.scope ? btn('import-project', 'FolderPlus', 'Lokales Projekt ins Team kopieren', 'option') : ''}
+    ${vault.local && team.me.role !== 'guest' && !team.me.scope ? btn('import-project', 'FolderPlus', 'Lokales Projekt ins Team kopieren', 'option') : ''}
     ${btn('logout', 'Lock', 'Abmelden und Teamkopie entfernen', 'option danger')}`
         : `<div class="inset"><h3>Lokaler Modus</h3><p>Projekte bleiben auf diesem Gerät. Beim Verbinden werden keine lokalen Boards hochgeladen.</p></div>
     ${btn('account', 'User', 'Mein Profil', 'option')}
@@ -69,7 +70,7 @@ function connectionPanel() {
     ${btn('signup', 'UserPlus', 'Einladung oder Einrichtungscode verwenden', 'option')}`
     }`,
   );
-  $('[data-act=go-local]', form).onclick = () => switchWorkspace(null);
+  if (!hosted) $('[data-act=go-local]', form).onclick = () => switchWorkspace(null);
   $$('[data-act=other-local]', form).forEach(
     (el) =>
       (el.onclick = () => {
@@ -116,12 +117,16 @@ function connectionPanel() {
       return;
     }
     submitting(form, async () => {
-      if (session) await request('logout', {});
+      if (session) {
+        try { await request('logout', {}); }
+        catch (err) { if (err.status !== 401) throw err; }
+      }
       clearListDrafts();
       clearChats(chatOwner());
       session = '';
       sessionStorage.removeItem('prodo.session');
       vault.team = null;
+      if (hosted) return lockWebSession(true);
       switchWorkspace(null);
     });
   };
@@ -180,7 +185,7 @@ function loginPanel(register) {
 function teamAdmin() {
   const admin = team.me.role === 'admin';
   panel(
-    'Team',
+    team.me.teamName || 'Team',
     `<div class="people-list">${data.people
       .map(
         (
@@ -217,7 +222,7 @@ function accessPanel(p) {
           displaySecret(
             'Einladungscode',
             result.code,
-            'Den Code zusammen mit ' + team.url + ' vertraulich weitergeben.',
+            'Den Code zusammen mit ' + team.url + '/?einladung vertraulich weitergeben. Er gilt einmalig für sieben Tage.',
           );
         }
       }),

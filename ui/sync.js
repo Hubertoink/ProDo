@@ -270,6 +270,7 @@ function syncNow() {
     .catch((err) => {
       if (current !== team) return;
       if (err.status === 401) {
+        if (hosted) return lockWebSession();
         clearChats();
         session = '';
         sessionStorage.removeItem('prodo.session');

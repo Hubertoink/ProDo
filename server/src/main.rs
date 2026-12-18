@@ -16,13 +16,14 @@ use tower_http::{cors::CorsLayer, services::ServeDir, set_header::SetResponseHea
 use uuid::Uuid;
 mod auth;
 mod openai_keys;
+mod operator;
 mod scheduler;
 mod sync;
 
 #[derive(Clone)]
 struct App {
     pool: Pool,
-    changes: broadcast::Sender<()>,
+    changes: broadcast::Sender<String>,
     files: PathBuf,
     hash_slots: Arc<Semaphore>,
     api_slots: Arc<Semaphore>,
@@ -57,8 +58,8 @@ impl App {
     async fn db(&self) -> Res<deadpool_postgres::Client> {
         self.pool.get().await.map_err(|_| FAILED)
     }
-    fn changed(&self) {
-        let _ = self.changes.send(());
+    fn changed(&self, team: &str) {
+        let _ = self.changes.send(team.to_owned());
     }
 }
 fn digest(s: impl AsRef<[u8]>) -> String {
@@ -76,11 +77,16 @@ async fn events(State(app): State<App>, ws: WebSocketUpgrade) -> Response {
         let Ok(Some(Ok(Message::Text(token))))=tokio::time::timeout(Duration::from_secs(8),socket.recv()).await else{return};
         let Ok(db)=app.db().await else{return};
         let mut rx=app.changes.subscribe();
-        if auth::lookup(&db,token.as_str()).await.is_err(){return}
+        let Ok(actor)=auth::lookup(&db,token.as_str()).await else{return};
         drop(db);
         loop {
             tokio::select!{
-                _=rx.recv()=>if socket.send(Message::Text("sync".into())).await.is_err(){break},
+                event=rx.recv()=>{
+                    if let Ok(team)=event {if team!=actor.team {continue;}}
+                    if socket.send(Message::Text("sync".into())).await.is_err(){break}
+                    let Ok(db)=app.db().await else {break};
+                    if auth::lookup(&db,token.as_str()).await.is_err(){break}
+                },
                 _=tokio::time::sleep(Duration::from_secs(25))=>if socket.send(Message::Ping(Default::default())).await.is_err(){break},
                 m=socket.recv()=>if !matches!(m,Some(Ok(Message::Pong(_)))){break}
             }
@@ -103,7 +109,7 @@ async fn external(
     let key = app
         .keys
         .personal(&headers, service)?
-        .unwrap_or(openai_keys::configured(service)?);
+        .unwrap_or(openai_keys::configured(service, &actor.team)?);
     if key.is_empty() {
         return Err(ErrMsg(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -189,6 +195,9 @@ async fn main() {
     };
     let router=Router::new()
         .route("/health",get(health))
+        .route("/api/operator",get(operator::status).post(operator::login).layer(DefaultBodyLimit::max(4096)))
+        .route("/api/operator/logout",post(operator::logout))
+        .route("/api/operator/teams",get(operator::list).post(operator::change).layer(DefaultBodyLimit::max(4096)))
         .route("/api/register",post(auth::register))
         .route("/api/login",post(auth::login))
         .route("/api/logout",post(auth::logout))

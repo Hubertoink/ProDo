@@ -260,33 +260,49 @@ function onEntry(b, c, to) {
 }
 // Native and web clients store separate local copies.
 const invoke = window.__TAURI__?.core.invoke;
+const hosted = !invoke && ['http:', 'https:'].includes(location.protocol);
+let inDemo = false;
+let workspaceKey = 'local';
 let webDB,
   revision = 0,
   queue = Promise.resolve(),
   blocked = false;
-async function openWorkspace() {
+async function openWorkspace(accountId) {
   if (invoke) return invoke('read_workspace');
-  webDB = await new Promise((ok, fail) => {
+  webDB ??= await new Promise((ok, fail) => {
     const req = indexedDB.open('prodo.preview', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('workspaces');
     req.onsuccess = () => ok(req.result);
     req.onerror = () => fail(req.error);
   });
-  return new Promise((ok, fail) => {
-    const req = webDB.transaction('workspaces').objectStore('workspaces').get('local');
-    req.onsuccess = () => ok(req.result || { data: null, revision: 0 });
+  const read = key => new Promise((ok, fail) => {
+    const req = webDB.transaction('workspaces').objectStore('workspaces').get(key);
+    req.onsuccess = () => ok(req.result);
     req.onerror = () => fail(req.error);
   });
+  workspaceKey = accountId ? 'team.' + accountId : 'local';
+  const saved = await read(workspaceKey);
+  if (saved) return saved;
+  // Keep the old merge base for offline changes from versions with one shared browser slot.
+  if (accountId) {
+    const legacy = await read('local');
+    const cache = legacy?.data && JSON.parse(legacy.data).team;
+    if (cache?.url === location.origin && cache.me.id === accountId) {
+      workspaceKey = 'local';
+      return legacy;
+    }
+  }
+  return { data: null, revision: 0 };
 }
 function persist(payload) {
   if (invoke) return invoke('write_workspace', { revision, data: payload });
   return new Promise((ok, fail) => {
     const tx = webDB.transaction('workspaces', 'readwrite');
     const table = tx.objectStore('workspaces');
-    const read = table.get('local');
+    const read = table.get(workspaceKey);
     read.onsuccess = () => {
       if ((read.result?.revision || 0) !== revision) return tx.abort();
-      table.put({ data: payload, revision: revision + 1 }, 'local');
+      table.put({ data: payload, revision: revision + 1 }, workspaceKey);
     };
     tx.oncomplete = () => ok(revision + 1);
     tx.onabort = () => fail(tx.error || Error('Versionskonflikt'));
@@ -301,6 +317,7 @@ function failed(e) {
     'Lokaler Speicher nicht verfügbar oder eine andere Instanz hat Änderungen gespeichert. Änderungen hier sind ungesichert. Bitte Entwurf kopieren und ProDo neu öffnen.';
 }
 function save(edit = true) {
+  if (inDemo) return;
   remember();
   const payload = JSON.stringify(vault);
   if (edit && team) {

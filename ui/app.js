@@ -118,7 +118,7 @@ function selectBoard(b, v = 'board') {
   view = v;
   filter = {};
   folded.delete(projectFor(b).id);
-  localStorage.setItem('prodo.last.' + data.people[0].id, b.id);
+  if (!inDemo) localStorage.setItem('prodo.last.' + data.people[0].id, b.id);
   shell.classList.remove('show-nav');
   canvas.scrollLeft = 0;
   canvas.scrollTop = 0;
@@ -643,6 +643,7 @@ canvas.addEventListener('drop', (e) => {
 document.addEventListener('dragend', cleanDrag);
 document.addEventListener('DOMContentLoaded', async () => {
   try {
+    if (hosted) return await startHosted();
     const saved = await openWorkspace();
     const existing = saved.data ? JSON.parse(saved.data) : null;
     vault =
@@ -661,9 +662,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       allBoards()[0];
     data.projects.filter((p) => !p.boards.includes(board)).forEach((p) => folded.add(p.id));
     if (!existing || existing.schema !== 2) save(false);
+    shell.hidden = false;
     render();
     connectSaved();
-    if (!invoke && location.protocol !== 'file:' && !team && !existing) loginPanel(false);
   } catch (e) {
     failed(e);
   }

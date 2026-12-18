@@ -216,3 +216,71 @@ test(
     await api('logout', next.token, {});
   },
 );
+test(
+  'Betreiber, getrennte Teams, Einmalcodes, Sperre und MCP',
+  { skip: !url || !process.env.PRODO_OPERATOR_TOKEN },
+  async () => {
+    const operator = { login: 'betreiber', password };
+    const bootstrap = { ...operator, code: process.env.PRODO_OPERATOR_TOKEN };
+    const state = await api('operator');
+    if (!state.configured)
+      await api('operator', null, { ...bootstrap, code: process.env.PRODO_SETUP_TOKEN }, 403);
+    const admin = (await api('operator', null, state.configured ? operator : bootstrap)).token;
+    await api('operator', null, bootstrap, 403);
+    await api('sync', admin, null, 401);
+    await api('invite', admin, { role: 'admin' }, 401);
+    const first = (await api('login', null, { login: 'owner', password })).token;
+    const initial = await api('sync', first);
+    await api('operator/teams', first, null, 401);
+    const manage = (action, fields = {}, status = 200) =>
+      api('operator/teams', admin, { action, ...fields }, status);
+    const name = 'Gastteam ' + crypto.randomUUID();
+    const created = await manage('create', { name });
+    const id = created.id;
+    const { code } = await manage('reissue', { id });
+    const credentials = { login: crypto.randomUUID(), name: 'Teamleitung', password };
+    await api('register', null, { ...credentials, code: created.code }, 403);
+    const own = (await api('register', null, { ...credentials, code })).token;
+    await manage('reissue', { id }, 403);
+    await api('register', null, { ...credentials, login: crypto.randomUUID(), code }, 403);
+    const other = await api('sync', own);
+    assert.equal(other.me.role, 'admin');
+    assert.equal(other.me.teamName, name);
+    assert.equal(other.people.length, 1);
+    assert.equal(other.items.length, 6);
+    assert.equal(initial.tick, (await api('sync', first)).tick);
+    const old = initial.items.find((i) => i.kind === 'board');
+    const foreign = other.items.find((i) => i.kind === 'board');
+    assert(!other.items.some((i) => i.id === old.id));
+    await api('sync', own, [old], 403);
+    await api('sync', first, [foreign], 403);
+    await api('sync', own, [{ ...foreign, parent: old.parent }], 400);
+    await api('invite', own, { role: 'member', scope: old.project }, 400);
+    await api('access', own, { id: initial.me.id, active: false, role: 'guest' }, 400);
+    await api('operator/teams', own, { action: 'suspend', id: 'default' }, 401);
+    const invite = await api('invite', own, { role: 'member' });
+    const member = (
+      await api('register', null, { ...credentials, login: crypto.randomUUID(), code: invite.code })
+    ).token;
+    const read = (await api('mcp', member, {})).token;
+    assert.equal((await api('sync', read)).me.team, id);
+    await api('sync', read, [foreign], 403);
+    const listing = await api('operator/teams', admin);
+    assert(!JSON.stringify(listing).includes('Teamleitung'));
+    assert(!JSON.stringify(listing).includes(foreign.id));
+    await manage('rename', { id, name: 'Neuer Teamname' });
+    assert.equal((await api('sync', member)).me.teamName, 'Neuer Teamname');
+    const pending = await api('invite', own, { role: 'guest' });
+    await manage('suspend', { id });
+    for (const token of [own, member, read]) await api('sync', token, null, 401);
+    await api('login', null, credentials, 401);
+    await api('sync', first);
+    await manage('resume', { id });
+    await api('sync', member, null, 401);
+    await api('register', null, { ...credentials, login: crypto.randomUUID(), code: pending.code }, 403);
+    await api('login', null, credentials);
+    await manage('reissue', { id }, 403);
+    await api('operator/logout', admin, {});
+    await api('operator/teams', admin, null, 401);
+  },
+);

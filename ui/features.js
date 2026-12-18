@@ -248,6 +248,7 @@ async function browserPhotoAccess(target) {
 }
 
 async function keyPanel() {
+  if (inDemo) return demoOptions();
   if (!invoke) {
     const form = panel(
       'API-Zugang',

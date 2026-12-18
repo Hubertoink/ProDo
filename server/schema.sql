@@ -21,3 +21,23 @@ CREATE TABLE IF NOT EXISTS login_attempts(
 );
 CREATE TABLE IF NOT EXISTS clock (id integer PRIMARY KEY CHECK(id=1), tick bigint NOT NULL);
 INSERT INTO clock VALUES(1,1) ON CONFLICT DO NOTHING;
+-- Existing rows belong to the original team. Preserve its revision for offline clients.
+CREATE TABLE IF NOT EXISTS teams (
+    id text PRIMARY KEY, name text NOT NULL, active boolean NOT NULL DEFAULT true,
+    tick bigint NOT NULL DEFAULT 1, created timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO teams(id,name,tick) SELECT 'default','Mein Team',tick FROM clock WHERE id=1 ON CONFLICT DO NOTHING;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'default' REFERENCES teams(id);
+ALTER TABLE objects ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'default' REFERENCES teams(id);
+ALTER TABLE invites ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'default' REFERENCES teams(id);
+CREATE INDEX IF NOT EXISTS objects_team ON objects(team_id);
+CREATE INDEX IF NOT EXISTS accounts_team ON accounts(team_id);
+CREATE INDEX IF NOT EXISTS invites_team ON invites(team_id);
+
+-- Operators are deliberately outside the team account and session tables.
+CREATE TABLE IF NOT EXISTS operator_account (
+    id integer PRIMARY KEY CHECK(id=1), login text NOT NULL, password text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS operator_sessions (
+    digest text PRIMARY KEY, expires timestamptz NOT NULL
+);

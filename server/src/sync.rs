@@ -5,7 +5,7 @@ use deadpool_postgres::GenericClient;
 use std::collections::HashSet;
 const CONFLICT: ErrMsg = ErrMsg(StatusCode::CONFLICT, "Eine neuere Version liegt vor.");
 
-pub async fn seed<C: GenericClient>(db: &C, actor: &str, rev: i64) -> Res<()> {
+pub async fn seed<C: GenericClient>(db: &C, team: &str, actor: &str, rev: i64) -> Res<()> {
     let project = Uuid::new_v4().to_string();
     let board = Uuid::new_v4().to_string();
     let mut list = vec![
@@ -36,8 +36,8 @@ pub async fn seed<C: GenericClient>(db: &C, actor: &str, rev: i64) -> Res<()> {
     for (i, (id, parent, kind, body)) in list.into_iter().enumerate() {
         let pos = i as i64;
         db.execute(
-            "INSERT INTO objects VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
-            &[&id, &project, &parent, &kind, &pos, &body, &rev, &actor],
+            "INSERT INTO objects(id,project,parent,kind,pos,body,rev,actor,team_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+            &[&id, &project, &parent, &kind, &pos, &body, &rev, &actor,&team],
         )
         .await?;
     }
@@ -56,15 +56,18 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
         .start()
         .await?;
     let a = auth::actor(&tx, &h).await?;
-    let tick: i64 = tx.query_one("SELECT tick FROM clock", &[]).await?.get(0);
+    let tick: i64 = tx
+        .query_one("SELECT tick FROM teams WHERE id=$1", &[&a.team])
+        .await?
+        .get(0);
     if s.since == Some(tick) {
         return Ok(Json(json!({"tick":tick})));
     }
     let mut people = vec![];
     for row in tx
         .query(
-            "SELECT id,name,role,scope,active FROM accounts ORDER BY (id=$1) DESC,name,id",
-            &[&a.id],
+            "SELECT id,name,role,scope,active FROM accounts WHERE team_id=$2 ORDER BY (id=$1) DESC,name,id",
+            &[&a.id,&a.team],
         )
         .await?
     {
@@ -75,7 +78,7 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
         }
         people.push(p);
     }
-    let entries=tx.query("SELECT id,project,parent,kind,pos,body,rev FROM objects WHERE $1::text IS NULL OR project=$1 ORDER BY pos,id",&[&a.scope]).await?;
+    let entries=tx.query("SELECT id,project,parent,kind,pos,body,rev FROM objects WHERE team_id=$2 AND ($1::text IS NULL OR project=$1) ORDER BY pos,id",&[&a.scope,&a.team]).await?;
     tx.commit().await?;
     let mut items = Vec::new();
     for row in entries {
@@ -86,10 +89,10 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
                 body["image"] = json!("");
                 body["files"] = json!([]);
             } else {
-                load_file(&app, &mut body["image"], true).await?;
+                load_file(&app, &a.team, &mut body["image"], true).await?;
                 if let Some(files) = body["files"].as_array_mut() {
                     for f in files {
-                        load_file(&app, &mut f["data"], false).await?;
+                        load_file(&app, &a.team, &mut f["data"], false).await?;
                     }
                 }
             }
@@ -97,15 +100,22 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
         items.push(json!({"id":row.get::<_,String>(0),"project":row.get::<_,String>(1),"parent":row.get::<_,String>(2),"kind":kind,"pos":row.get::<_,i64>(4),"body":body,"rev":row.get::<_,i64>(6)}));
     }
     Ok(Json(
-        json!({"tick":tick,"me":{"id":a.id,"role":a.role,"scope":a.scope},"people":people,"items":items}),
+        json!({"tick":tick,"me":{"id":a.id,"role":a.role,"scope":a.scope,"team":a.team,"teamName":a.team_name},"people":people,"items":items}),
     ))
 }
-async fn load_file(app: &App, v: &mut Value, image: bool) -> Res<()> {
+fn directory(app: &App, team: &str) -> PathBuf {
+    if team == "default" {
+        app.files.clone()
+    } else {
+        app.files.join(team)
+    }
+}
+async fn load_file(app: &App, team: &str, v: &mut Value, image: bool) -> Res<()> {
     if let Some(hash) = v.as_str().and_then(|s| s.strip_prefix("file:")) {
         if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(FAILED);
         }
-        let bytes = tokio::fs::read(app.files.join(hash))
+        let bytes = tokio::fs::read(directory(app, team).join(hash))
             .await
             .map_err(|_| FAILED)?;
         let prefix = if image {
@@ -117,7 +127,7 @@ async fn load_file(app: &App, v: &mut Value, image: bool) -> Res<()> {
     }
     Ok(())
 }
-async fn store_file(app: &App, v: &mut Value, image: bool) -> Res<()> {
+async fn store_file(app: &App, team: &str, v: &mut Value, image: bool) -> Res<()> {
     let text = v.as_str().ok_or(BAD)?;
     if image
         && matches!(
@@ -139,9 +149,11 @@ async fn store_file(app: &App, v: &mut Value, image: bool) -> Res<()> {
         return Err(BAD);
     }
     let hash = digest(&bytes);
-    let path = app.files.join(&hash);
+    let dir = directory(app, team);
+    tokio::fs::create_dir_all(&dir).await.map_err(|_| FAILED)?;
+    let path = dir.join(&hash);
     if !path.exists() {
-        let temp = app.files.join(secret());
+        let temp = dir.join(secret());
         tokio::fs::write(&temp, &bytes).await.map_err(|_| FAILED)?;
         tokio::fs::rename(temp, path).await.map_err(|_| FAILED)?;
     }
@@ -295,7 +307,7 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
     auth::lock(&tx).await?;
     let a = auth::actor(&tx, &h).await?;
     a.writer()?;
-    let rev = auth::tick(&tx).await?;
+    let rev = auth::tick(&tx, &a.team).await?;
     let mut ids = HashSet::new();
     for mut item in entries {
         if !is_id(&item.id)
@@ -310,12 +322,15 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
         }
         let prev = tx
             .query_opt(
-                "SELECT rev,project,kind,actor FROM objects WHERE id=$1",
+                "SELECT rev,project,kind,actor,team_id FROM objects WHERE id=$1",
                 &[&item.id],
             )
             .await?;
         if let Some(r) = &prev {
-            if r.get::<_, &str>(1) != item.project || r.get::<_, &str>(2) != item.kind {
+            if r.get::<_, &str>(4) != a.team
+                || r.get::<_, &str>(1) != item.project
+                || r.get::<_, &str>(2) != item.kind
+            {
                 return Err(FORBIDDEN);
             }
             if item.deleted && item.kind != "column" && r.get::<_, &str>(3) != a.id {
@@ -333,50 +348,53 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
                 && (a.scope.is_some()
                     || tx
                         .query_opt(
-                            "SELECT 1 WHERE (SELECT count(*) FROM objects WHERE kind='project')<=1
-                 OR EXISTS(SELECT 1 FROM accounts WHERE scope=$1)
-                 OR EXISTS(SELECT 1 FROM invites WHERE scope=$1 AND expires>now())",
-                            &[&item.id],
+                            "SELECT 1 WHERE (SELECT count(*) FROM objects WHERE kind='project' AND team_id=$2)<=1
+                 OR EXISTS(SELECT 1 FROM accounts WHERE scope=$1 AND team_id=$2)
+                 OR EXISTS(SELECT 1 FROM invites WHERE scope=$1 AND team_id=$2 AND expires>now())",
+                            &[&item.id,&a.team],
                         )
                         .await?
                         .is_some())
             {
                 return Err(FORBIDDEN);
             }
-            tx.execute("DELETE FROM objects WHERE id=$1", &[&item.id])
-                .await?;
+            tx.execute(
+                "DELETE FROM objects WHERE id=$1 AND team_id=$2",
+                &[&item.id, &a.team],
+            )
+            .await?;
             continue;
         }
         if !shape(&item.kind, &item.body) {
             return Err(BAD);
         }
         if item.kind == "card" {
-            store_file(&app, &mut item.body["image"], true).await?;
+            store_file(&app, &a.team, &mut item.body["image"], true).await?;
             if !item.body["files"].is_null() {
                 let files = item.body["files"].as_array_mut().ok_or(BAD)?;
                 for f in files {
                     if !valid_str(&f["name"], 512) {
                         return Err(BAD);
                     }
-                    store_file(&app, &mut f["data"], false).await?;
+                    store_file(&app, &a.team, &mut f["data"], false).await?;
                 }
             }
         }
-        tx.execute("INSERT INTO objects VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET parent=$3,pos=$5,body=$6,rev=$7,actor=$8",
-            &[&item.id,&item.project,&item.parent,&item.kind,&item.pos,&item.body,&rev,&a.id]).await?;
+        tx.execute("INSERT INTO objects(id,project,parent,kind,pos,body,rev,actor,team_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(id) DO UPDATE SET parent=$3,pos=$5,body=$6,rev=$7,actor=$8 WHERE objects.team_id=$9",
+            &[&item.id,&item.project,&item.parent,&item.kind,&item.pos,&item.body,&rev,&a.id,&a.team]).await?;
     }
     // Validate the final hierarchy after the entire batch, including moves and deletes.
-    let broken=tx.query_opt("SELECT 1 FROM objects o LEFT JOIN objects p ON p.id=o.parent AND p.project=o.project
-        WHERE p.id IS NULL OR CASE o.kind
+    let broken=tx.query_opt("SELECT 1 FROM objects o LEFT JOIN objects p ON p.id=o.parent AND p.project=o.project AND p.team_id=o.team_id
+        WHERE o.team_id=$1 AND (p.id IS NULL OR CASE o.kind
           WHEN 'project' THEN o.id<>o.project OR o.parent<>o.id
           WHEN 'board' THEN p.kind<>'project'
           WHEN 'column' THEN p.kind<>'board'
           WHEN 'card' THEN p.kind<>'column' ELSE true END
-          OR (o.kind IN ('project','board') AND NOT EXISTS (SELECT 1 FROM objects child WHERE child.parent=o.id AND child.id<>o.id))
+          OR (o.kind IN ('project','board') AND NOT EXISTS (SELECT 1 FROM objects child WHERE child.team_id=o.team_id AND child.parent=o.id AND child.id<>o.id))
           OR (o.kind='board' AND o.body->>'layout'='todo' AND NOT (
             SELECT COUNT(*)=2 AND COUNT(DISTINCT child.body->>'done')=2
-            FROM objects child WHERE child.parent=o.id AND child.kind='column'
-          )) LIMIT 1",&[]).await?;
+            FROM objects child WHERE child.team_id=o.team_id AND child.parent=o.id AND child.kind='column'
+          ))) LIMIT 1",&[&a.team]).await?;
     if broken.is_some() {
         return Err(BAD);
     }
@@ -385,14 +403,14 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
     let invalid = tx.query_opt(
         "SELECT 1 FROM objects o
          CROSS JOIN LATERAL jsonb_each(CASE WHEN o.kind='card' THEN o.body->'dependencyConditions' END) AS rule
-         LEFT JOIN objects c ON c.id=rule.key AND c.kind='card' AND c.project=o.project
-         LEFT JOIN objects t ON t.id=rule.value->>'target' AND t.kind=rule.value->>'kind' AND t.project=o.project
-         WHERE o.kind='card' AND (c.id IS NULL OR c.id=o.id OR t.id IS NULL) LIMIT 1", &[]
+         LEFT JOIN objects c ON c.id=rule.key AND c.kind='card' AND c.project=o.project AND c.team_id=o.team_id
+         LEFT JOIN objects t ON t.id=rule.value->>'target' AND t.kind=rule.value->>'kind' AND t.project=o.project AND t.team_id=o.team_id
+         WHERE o.team_id=$1 AND o.kind='card' AND (c.id IS NULL OR c.id=o.id OR t.id IS NULL) LIMIT 1", &[&a.team]
     ).await?;
     if invalid.is_some() {
         return Err(BAD);
     }
     tx.commit().await?;
-    app.changed();
+    app.changed(&a.team);
     Ok(Json(json!({"tick":rev})))
 }

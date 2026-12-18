@@ -5,6 +5,8 @@ use argon2::{
 };
 use deadpool_postgres::GenericClient;
 pub struct Actor {
+    pub team: String,
+    pub team_name: String,
     pub id: String,
     pub role: String,
     pub scope: Option<String>,
@@ -37,12 +39,14 @@ pub(super) fn token(headers: &HeaderMap) -> Res<&str> {
         .ok_or(UNAUTHORIZED)
 }
 pub async fn lookup<C: GenericClient>(db: &C, token: &str) -> Res<Actor> {
-    let r=db.query_opt("SELECT a.id,role,scope,readonly FROM accounts a JOIN sessions s ON a.id=s.account WHERE digest=$1 AND a.active AND expires>now()", &[&digest(token)]).await?.ok_or(UNAUTHORIZED)?;
+    let r=db.query_opt("SELECT a.id,role,scope,readonly,a.team_id,t.name FROM accounts a JOIN sessions s ON a.id=s.account JOIN teams t ON t.id=a.team_id WHERE digest=$1 AND a.active AND t.active AND expires>now()", &[&digest(token)]).await?.ok_or(UNAUTHORIZED)?;
     Ok(Actor {
         id: r.get(0),
         role: r.get(1),
         scope: r.get(2),
         readonly: r.get(3),
+        team: r.get(4),
+        team_name: r.get(5),
     })
 }
 pub async fn actor<C: GenericClient>(db: &C, h: &HeaderMap) -> Res<Actor> {
@@ -53,11 +57,11 @@ pub async fn lock<C: GenericClient>(db: &C) -> Res<()> {
         .await?;
     Ok(())
 }
-pub async fn tick<C: GenericClient>(db: &C) -> Res<i64> {
+pub async fn tick<C: GenericClient>(db: &C, team: &str) -> Res<i64> {
     Ok(db
         .query_one(
-            "UPDATE clock SET tick=tick+1 WHERE id=1 RETURNING tick",
-            &[],
+            "UPDATE teams SET tick=tick+1 WHERE id=$1 AND active RETURNING tick",
+            &[&team],
         )
         .await?
         .get(0))
@@ -78,7 +82,7 @@ pub struct Credentials {
     #[serde(default)]
     code: String,
 }
-async fn password(app: &App, pw: String, check: Option<String>) -> Res<String> {
+pub(super) async fn password(app: &App, pw: String, check: Option<String>) -> Res<String> {
     let permit = app
         .hash_slots
         .clone()
@@ -115,40 +119,49 @@ pub async fn register(State(app): State<App>, Json(c): Json<Credentials>) -> Rep
     let mut db = app.db().await?;
     let tx = db.transaction().await?;
     lock(&tx).await?;
-    let initial = tx
-        .query_opt("SELECT 1 FROM accounts LIMIT 1", &[])
-        .await?
-        .is_none();
-    let (role, scope): (String, Option<String>) = if initial {
-        let setup = env::var("PRODO_SETUP_TOKEN").unwrap_or_default();
-        if setup.len() < 24 || digest(c.code.trim()) != digest(setup) {
-            return Err(FORBIDDEN);
-        }
-        ("admin".into(), None)
-    } else {
-        let r = tx
+    let setup = env::var("PRODO_SETUP_TOKEN").unwrap_or_default();
+    let (team, role, scope): (String, String, Option<String>) = if setup.len() >= 24
+        && digest(c.code.trim()) == digest(&setup)
+    {
+        if tx
             .query_opt(
-                "DELETE FROM invites WHERE digest=$1 AND expires>now() RETURNING role,scope",
-                &[&digest(c.code.trim())],
+                "SELECT 1 FROM accounts WHERE team_id='default' LIMIT 1",
+                &[],
             )
             .await?
-            .ok_or(FORBIDDEN)?;
-        (r.get(0), r.get(1))
+            .is_some()
+        {
+            return Err(FORBIDDEN);
+        }
+        ("default".into(), "admin".into(), None)
+    } else {
+        let r=tx.query_opt("DELETE FROM invites WHERE digest=$1 AND expires>now() RETURNING team_id,role,scope",&[&digest(c.code.trim())]).await?.ok_or(FORBIDDEN)?;
+        (r.get(0), r.get(1), r.get(2))
     };
+    tx.query_opt("SELECT 1 FROM teams WHERE id=$1 AND active", &[&team])
+        .await?
+        .ok_or(FORBIDDEN)?;
+    let initial = tx
+        .query_opt("SELECT 1 FROM accounts WHERE team_id=$1 LIMIT 1", &[&team])
+        .await?
+        .is_none();
+    if initial && (role != "admin" || scope.is_some()) {
+        return Err(FORBIDDEN);
+    }
     let hash = password(&app, c.password, None).await?;
     let id = Uuid::new_v4().to_string();
     tx.execute(
-        "INSERT INTO accounts(id,login,name,password,role,scope) VALUES($1,$2,$3,$4,$5,$6)",
-        &[&id, &login, &name, &hash, &role, &scope],
+        "INSERT INTO accounts(id,login,name,password,role,scope,team_id) VALUES($1,$2,$3,$4,$5,$6,$7)",
+        &[&id, &login, &name, &hash, &role, &scope, &team],
     )
     .await?;
-    let revision = tick(&tx).await?;
+    let revision = tick(&tx, &team).await?;
     if initial {
-        sync::seed(&tx, &id, revision).await?;
+        sync::seed(&tx, &team, &id, revision).await?;
     }
     let result = issue(&tx, &id, false).await?;
     tx.commit().await?;
-    app.changed();
+    app.changed(&team);
     Ok(result)
 }
 pub async fn login(State(app): State<App>, Json(c): Json<Credentials>) -> Reply {
@@ -157,6 +170,33 @@ pub async fn login(State(app): State<App>, Json(c): Json<Credentials>) -> Reply 
     }
     let db = app.db().await?;
     let account = digest(c.login.trim().to_lowercase());
+    rate_limit(&db, &account).await?;
+    let row = db
+        .query_opt(
+            "SELECT a.id,a.password FROM accounts a JOIN teams t ON t.id=a.team_id WHERE a.login=$1 AND a.active AND t.active",
+            &[&c.login.trim().to_lowercase()],
+        )
+        .await?;
+    let Some(row) = row else {
+        let _ = password(&app, c.password, None).await;
+        return Err(UNAUTHORIZED);
+    };
+    password(&app, c.password, Some(row.get(1))).await?;
+    let mut db = db;
+    let tx = db.transaction().await?;
+    lock(&tx).await?;
+    let account_id: String = row.get(0);
+    tx.query_opt("SELECT 1 FROM accounts a JOIN teams t ON a.team_id=t.id WHERE a.id=$1 AND a.active AND t.active",&[&account_id]).await?.ok_or(UNAUTHORIZED)?;
+    tx.execute(
+        "DELETE FROM login_attempts WHERE account_hash=$1",
+        &[&account],
+    )
+    .await?;
+    let result = issue(&tx, &account_id, false).await?;
+    tx.commit().await?;
+    Ok(result)
+}
+pub(super) async fn rate_limit<C: GenericClient>(db: &C, account: &str) -> Res<()> {
     db.execute("DELETE FROM login_attempts WHERE expires <= now()", &[])
         .await?;
     let row = db.query_one(
@@ -167,23 +207,7 @@ pub async fn login(State(app): State<App>, Json(c): Json<Credentials>) -> Reply 
     if row.get::<_, i32>(0) > 12 {
         return Err(BUSY);
     }
-    let row = db
-        .query_opt(
-            "SELECT id,password FROM accounts WHERE login=$1 AND active",
-            &[&c.login.trim().to_lowercase()],
-        )
-        .await?;
-    let Some(row) = row else {
-        let _ = password(&app, c.password, None).await;
-        return Err(UNAUTHORIZED);
-    };
-    password(&app, c.password, Some(row.get(1))).await?;
-    db.execute(
-        "DELETE FROM login_attempts WHERE account_hash=$1",
-        &[&account],
-    )
-    .await?;
-    issue(&db, row.get::<_, &str>(0), false).await
+    Ok(())
 }
 pub async fn logout(State(app): State<App>, headers: HeaderMap) -> Reply {
     app.db()
@@ -203,14 +227,17 @@ pub struct Access {
     id: Option<String>,
     active: Option<bool>,
 }
-async fn validate<C: GenericClient>(db: &C, a: &Access) -> Res<()> {
+async fn validate<C: GenericClient>(db: &C, team: &str, a: &Access) -> Res<()> {
     if !matches!(a.role.as_str(), "member" | "guest" | "admin") {
         return Err(BAD);
     }
     if let Some(p) = &a.scope {
         if a.role == "admin"
             || db
-                .query_opt("SELECT 1 FROM objects WHERE id=$1 AND kind='project'", &[p])
+                .query_opt(
+                    "SELECT 1 FROM objects WHERE id=$1 AND kind='project' AND team_id=$2",
+                    &[p, &team],
+                )
                 .await?
                 .is_none()
         {
@@ -220,15 +247,19 @@ async fn validate<C: GenericClient>(db: &C, a: &Access) -> Res<()> {
     Ok(())
 }
 pub async fn invite(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>) -> Reply {
-    let db = app.db().await?;
-    actor(&db, &h).await?.admin()?;
-    validate(&db, &a).await?;
+    let mut connection = app.db().await?;
+    let db = connection.transaction().await?;
+    lock(&db).await?;
+    let admin = actor(&db, &h).await?;
+    admin.admin()?;
+    validate(&db, &admin.team, &a).await?;
     let code = secret();
     db.execute(
-        "INSERT INTO invites VALUES($1,$2,$3,now()+interval '7 days')",
-        &[&digest(&code), &a.role, &a.scope],
+        "INSERT INTO invites(digest,role,scope,expires,team_id) VALUES($1,$2,$3,now()+interval '7 days',$4)",
+        &[&digest(&code), &a.role, &a.scope,&admin.team],
     )
     .await?;
+    db.commit().await?;
     Ok(Json(json!({"code":code})))
 }
 pub async fn access(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>) -> Reply {
@@ -237,7 +268,7 @@ pub async fn access(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>)
     lock(&tx).await?;
     let admin = actor(&tx, &h).await?;
     admin.admin()?;
-    validate(&tx, &a).await?;
+    validate(&tx, &admin.team, &a).await?;
     let id = a.id.ok_or(BAD)?;
     if id == admin.id {
         return Err(BAD);
@@ -245,8 +276,8 @@ pub async fn access(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>)
     let active = a.active.ok_or(BAD)?;
     if tx
         .execute(
-            "UPDATE accounts SET role=$1,scope=$2,active=$3 WHERE id=$4",
-            &[&a.role, &a.scope, &active, &id],
+            "UPDATE accounts SET role=$1,scope=$2,active=$3 WHERE id=$4 AND team_id=$5",
+            &[&a.role, &a.scope, &active, &id, &admin.team],
         )
         .await?
         != 1
@@ -260,13 +291,15 @@ pub async fn access(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>)
     if !active || a.role == "guest" {
         app.keys.forget_account(&id)?;
     }
-    tick(&tx).await?;
+    tick(&tx, &admin.team).await?;
     tx.commit().await?;
-    app.changed();
+    app.changed(&admin.team);
     Ok(Json(json!({"ok":true})))
 }
 pub async fn mcp_token(State(app): State<App>, h: HeaderMap, Json(payload): Json<Value>) -> Reply {
-    let db = app.db().await?;
+    let mut conn = app.db().await?;
+    let db = conn.transaction().await?;
+    lock(&db).await?;
     let user = actor(&db, &h).await?;
     if user.readonly {
         return Err(FORBIDDEN);
@@ -277,7 +310,10 @@ pub async fn mcp_token(State(app): State<App>, h: HeaderMap, Json(payload): Json
     )
     .await?;
     if payload["revoke"] == true {
+        db.commit().await?;
         return Ok(Json(json!({"ok":true})));
     }
-    issue(&db, &user.id, true).await
+    let result = issue(&db, &user.id, true).await?;
+    db.commit().await?;
+    Ok(result)
 }

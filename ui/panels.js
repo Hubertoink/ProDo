@@ -481,7 +481,7 @@ function assistPanel() {
   }
   const form = panel(
     'Assistent',
-    `${btn('ask', 'Sparkles', 'Zum Chat', 'echo')}
+    `${inDemo ? '' : btn('ask', 'Sparkles', 'Zum Chat', 'echo')}
     ${isSimple(board) && !plans.length ? '' : '<p class="hint">Lokale Prüfung · ohne Datenübertragung</p>'}
     ${isSimple(board) ? '' : `<div><h3>Fehlende Angaben</h3>${missing.map(({ c }) => `<button type="button" class="row" data-act="card" data-id="${c.id}"><span class="row-title"><b>${esc(c.title)}</b><small>${[!c.due && 'Ohne Termin', !c.who.length && 'Nicht zugewiesen'].filter(Boolean).join(' · ')}</small></span>${icon('ChevronRight')}</button>`).join('') || '<p class="hint">Alle offenen Karten haben Termin und Zuständigkeit.</p>'}</div>`}
     ${
@@ -525,7 +525,7 @@ function settingsPanel() {
     ${btn('team', 'Users', 'Team verwalten', 'option')}
     </div>
     <div>${btn('template', 'Layers', 'Board aus Vorlage', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
-    <div class="inset"><h3>ProDo 1.2.1</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
+    <div class="inset"><h3>ProDo 1.3.0</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
     <div class="line"><span class="row-title">Neue Karte</span><kbd>N</kbd></div>
     <div class="line"><span class="row-title">Suche</span><kbd>Strg K</kbd></div>
     <div class="line"><span class="row-title">Rückgängig</span><kbd>Strg Z</kbd></div>`,
