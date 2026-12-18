@@ -175,8 +175,14 @@ function renderNav() {
       <button class="profile" data-act="profile" title="Arbeitsbereich wechseln">${face(data.people[0])}<div><b>${esc(data.people[0].name)}</b><small id="connection" class="${['Lokal', 'Synchronisiert'].includes(statusText) ? 'ok' : 'pending'}">${esc(statusText)}</small></div>${icon('ChevronsUpDown', 16)}</button>
     </div>`;
   $('.projects', nav).scrollTop = old;
+  if (view === 'archive') {
+    $('.board-link.current', nav)?.removeAttribute('aria-current');
+    $('.board-link.current', nav)?.classList.remove('current');
+    $('[data-act=archive]', nav).setAttribute('aria-current', 'page');
+  }
 }
 function renderHeader() {
+  if (view === 'archive') return archiveHeader();
   const active = Object.values(filter).filter(Boolean).length;
   $('header').innerHTML = `<div class="toptitle">
     ${btn('collapse', 'Menu', 'Navigation öffnen', 'icon mobile', '', 22)}
@@ -269,9 +275,12 @@ function renderCanvas() {
   const prev = new Map($$('.stack').map((el) => [el.dataset.col, el.scrollTop]));
   const focus = listFocus();
   endPan();
-  canvas.className = isSimple(board) ? 'simple' : view;
+  canvas.className = view === 'archive' ? 'archive' : isSimple(board) ? 'simple' : view;
+  canvas.setAttribute('aria-label', view === 'archive' ? 'Archivierte Karten' : 'Aufgaben');
   unmountCalendar();
-  if (isSimple(board)) {
+  if (view === 'archive') {
+    renderArchive();
+  } else if (isSimple(board)) {
     renderSimple(focus);
   } else if (view === 'calendar') {
     calendarView();
@@ -306,7 +315,7 @@ function renderCanvas() {
 function render() {
   shell.classList.toggle('guest', !!guest());
   shell.classList.toggle('restricted', !!team?.me.scope);
-  document.title = board.name + ' – ProDo';
+  document.title = (view === 'archive' ? 'Archiv' : board.name) + ' – ProDo';
   paint(board.theme);
   renderNav();
   renderHeader();
@@ -373,7 +382,7 @@ function cardContextMenu(e) {
         })],
       other && [col.done ? 'Undo2' : 'CheckCircle2', col.done ? 'Wieder öffnen' : 'Als erledigt markieren',
         () => change(col.done ? 'Karte wieder geöffnet' : 'Karte erledigt', () => moveCard(b, c, col, other))],
-      ['Archive', 'Archivieren', () => change('Karte archiviert', () => (c.archived = true)), 'archive-option'],
+      ['Archive', 'Archivieren', () => change('Karte archiviert', () => archiveCard(c)), 'archive-option'],
     );
   }
   popup(target, actions, e.type === 'contextmenu' && e.button === 2 ? e : null);
@@ -473,9 +482,11 @@ document.addEventListener('click', (e) => {
     case 'archive':
       archivePanel();
       break;
+    case 'archive-back':
+      selectBoard(board, archiveState.previous);
+      break;
     case 'restore':
-      change('Karte wiederhergestellt', () => (allRows().find((x) => x.c.id === id).c.archived = false));
-      archivePanel();
+      restoreArchived(id);
       break;
     case 'settings':
       settingsPanel();
@@ -499,7 +510,8 @@ document.addEventListener('click', (e) => {
     case 'card':
       {
         const row = allRows().find((x) => x.c.id === id);
-        if (row) (isSimple(row.b) ? listItemPanel : cardPanel)(row);
+        if (row?.c.archived) archivedDetails(row);
+        else if (row) (isSimple(row.b) ? listItemPanel : cardPanel)(row);
       }
       break;
     case 'list-person':
@@ -512,7 +524,7 @@ document.addEventListener('click', (e) => {
         ['Palette', 'Hintergrund', themePanel],
         !isSimple(board) && ['Plus', 'Spalte hinzufügen', () => columnPanel()],
         isSimple(board) && ['Archive', 'Erledigte archivieren', archiveCompleted],
-        ['Archive', 'Archiv öffnen', archivePanel],
+        ['Archive', 'Archiv öffnen', () => archivePanel(board.id)],
       ]);
       break;
     case 'project-menu':
@@ -581,7 +593,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     $('#toast [data-act="undo"]')?.click();
   }
-  if (!guest() && e.key === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if (!guest() && view !== 'archive' && e.key === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault();
     isSimple(board) ? $('#quick-title')?.focus() : cardPanel({ b: board, col: board.columns[0] });
   }
@@ -696,9 +708,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? existing
         : { schema: 2, local: existing || demo(), team: null, active: 'local' };
     team = vault.active === 'team' ? vault.team : null;
-    const cached = JSON.parse(sessionStorage.getItem('prodo.session') || 'null');
-    if (cached?.url && cached.url === vault.team?.url && cached.id === vault.team?.me.id)
-      session = cached.token;
+    await restoreTeamLogin(vault.team);
     data = team ? team.workspace : vault.local;
     revision = saved.revision;
     board =

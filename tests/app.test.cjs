@@ -1028,6 +1028,172 @@ test('Verlauf trennt Arbeitsbereiche und wechselt zum Board des Gesprächs', asy
   assert.equal(await p.locator('.history-open').count(), 2);
   assert.deepEqual(errors, []);
 });
+test('Archiv als Seite · Suche, Vorschau, Wiederherstellen, Gast und Boardfilter', async (t) => {
+  const p = await simulatedDesktop(t);
+  await p.evaluate(() => {
+    const cards = rows(board);
+    cards.slice(0, 4).forEach(({ c }) => archiveCard(c));
+    cards[0].c.files = [{ name: 'Beispiel.txt', data: 'data:text/plain;base64,QQ==' }];
+    const older = rows(allBoards()[1])[0].c;
+    older.archived = true;
+    render();
+  });
+  await act(p, 'board-menu');
+  await p.getByText('Archiv öffnen', { exact: true }).click();
+  assert.equal(await p.locator('.archive-row').count(), 4);
+  assert.equal(await p.locator('dialog[open]').count(), 0);
+  await act(p, 'archive-back');
+  await act(p, 'archive');
+  assert.equal(await p.locator('.archive-row').count(), 5);
+  await screenshot(p, 'archive-view');
+  const search = p.getByLabel('Archiv durchsuchen');
+  await search.fill('Beispiel.txt');
+  assert.equal(await p.locator('.archive-row').count(), 1);
+  await p.locator('.archive-open').click();
+  await p.locator('.archive-details .comment').first().waitFor();
+  assert.equal(await p.locator('.archive-details input, .archive-details textarea').count(), 0);
+  await p.locator('.archive-file').filter({ hasText: 'Beispiel.txt' }).waitFor();
+  await screenshot(p, 'archive-detail');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('.archive-row').count(), 1);
+  await p.locator('.archive-open').click();
+  await p.locator('dialog [data-act=restore]').click();
+  assert.equal(await p.locator('.archive-row').count(), 0);
+  await act(p, 'undo');
+  assert.equal(await p.locator('.archive-row').count(), 1);
+  await search.fill('');
+  await p.setViewportSize({ width: 390, height: 780 });
+  await screenshot(p, 'archive-mobile');
+  assert.equal(await p.evaluate(() => canvas.scrollWidth <= canvas.clientWidth), true);
+  await p.evaluate(() => { team = { me: { role: 'guest' } }; render(); });
+  await p.locator('.archive-open').first().click();
+  assert.equal(await p.locator('[data-act=restore]').count(), 0);
+  assert.deepEqual(errors, []);
+});
+test('Arbeitsbereiche · nur lokale Daten nach Namensbestätigung löschen', async (t) => {
+  const p = await simulatedDesktop(t);
+  const create = async (label) => {
+    await act(p, 'profile');
+    await act(p, 'new-local');
+    await fill(p, 'project', label);
+    await submit(p);
+  };
+  await create('Koordination');
+  await p.evaluate(() => {
+    const owner = JSON.stringify(['local', data.people[0].id]);
+    localStorage.setItem('prodo.chat.v1.' + encodeURIComponent(owner) + '.deletion-test','{}');
+    localStorage.setItem('prodo.chat.v1.unrelated.keep','{}');
+  });
+  await create('Notizen');
+  await act(p, 'profile');
+  await screenshot(p, 'workspace-list');
+  const remove = (name) => p.getByRole('button', { name: 'Lokalen Arbeitsbereich löschen · ' + name }).click();
+  await remove('Koordination');
+  await fill(p,'confirmLocal','Notizen');
+  assert.ok(await p.locator('.delete-workspace [type=submit]').isDisabled());
+  await p.keyboard.press('Escape');
+  await act(p,'profile');
+  await remove('Koordination');
+  await fill(p,'confirmLocal','Koordination');
+  await submit(p);
+  await p.waitForFunction(() => vault.others.length === 1);
+  await p.waitForFunction(() => !Object.keys(localStorage).some((key) => key.endsWith('.deletion-test')));
+  assert.equal(await p.evaluate(() => localStorage.getItem('prodo.chat.v1.unrelated.keep')), '{}');
+  await p.reload();
+  await act(p,'profile');
+  assert.equal(await p.locator('[data-act=delete-local]').count(),2);
+  await remove('Notizen');
+  await fill(p,'confirmLocal','Notizen');
+  await submit(p);
+  await p.waitForSelector('.task');
+  await act(p,'profile');
+  await remove('Auf diesem Gerät');
+  await fill(p,'confirmLocal','Auf diesem Gerät');
+  await submit(p);
+  await p.waitForFunction(() => allRows().length === 0);
+  await p.reload();
+  await p.waitForSelector('h1');
+  assert.equal(await p.evaluate(() => allRows().length),0);
+  assert.deepEqual(errors, []);
+});
+test('Desktop-Sitzung · Neustart, Abwahl, Ablauf und getrennte Teamkopie', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  let stored = null;
+  await p.exposeFunction('credential', ({action,url,id,token}) => {
+    if (action === 'save') stored = {url,id,token};
+    if (action === 'forget') stored = null;
+    if (action === 'read' && stored?.url === url && stored?.id === id) return stored.token;
+    return null;
+  });
+  await p.addInitScript(() => {
+    window.__TAURI__ = { core: { invoke: async (method, args) => {
+      if (method === 'team_session') return window.credential(args);
+      if (method === 'read_workspace') return JSON.parse(sessionStorage.getItem('mock') || 'null') || { revision:0, data:null };
+      if (method === 'write_workspace') {
+        sessionStorage.setItem('mock', JSON.stringify({ data:args.data, revision:args.revision+1 }));
+        return args.revision+1;
+      }
+    }}};
+    window.WebSocket = class { close() {} };
+  });
+  await p.goto(local);
+  await p.waitForSelector('.task');
+  const snapshot = await p.evaluate(() => {
+    const w=demo();
+    return { tick: 1, items: pack(w), people: w.people, me: {id:w.people[0].id, role:'admin', teamName:'Testteam'} };
+  });
+  let expired = false;
+  await p.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const value = path.endsWith('login') ? { token: 'test-session-token' } : snapshot;
+    await route.fulfill({ json: expired ? {error:'Sitzung abgelaufen'} : value, status:expired ? 401 : 200,
+      headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  const signIn = async () => {
+    await act(p,'profile');
+    await act(p,'login');
+    await fill(p,'login','tester');
+    await fill(p,'password','test-login-sample');
+    await p.check('dialog [name=rememberLogin]');
+    await submit(p);
+    await synced(p);
+  };
+  const restart = async () => {
+    await p.evaluate(async () => {await queue; sessionStorage.removeItem('prodo.session')});
+    await p.reload();
+    await p.waitForSelector('#connection');
+  };
+  await signIn();
+  assert.equal(stored.token,'test-session-token');
+  assert.equal(await p.evaluate(() => JSON.stringify(vault).includes('test-session-token')),false);
+  await restart();
+  await synced(p);
+  await act(p,'profile');
+  await screenshot(p,'workspace-connected');
+  assert.equal(await p.locator('[data-act=delete-local]').count(),1);
+  const before = await p.evaluate(() => JSON.stringify(vault.team));
+  await act(p,'delete-local');
+  await fill(p,'confirmLocal','Auf diesem Gerät');
+  await submit(p);
+  await p.waitForFunction(() => vault.local.projects[0].name === 'Mein Projekt');
+  assert.equal(await p.evaluate(() => JSON.stringify(vault.team)), before);
+  await act(p,'profile');
+  await p.uncheck('#keep-session');
+  await p.waitForFunction(() => !vault.team.rememberLogin);
+  assert.equal(stored,null);
+  await restart();
+  await p.getByText('Neu anmelden', {exact:true}).waitFor();
+  await signIn();
+  expired = true;
+  await restart();
+  await p.getByText('Neu anmelden', {exact:true}).waitFor();
+  await act(p,'profile');
+  await p.locator('#sync-detail').filter({hasText:'abgelaufen'}).waitFor();
+  assert.equal(stored,null);
+  assert.deepEqual(errors,[]);
+});
 test('Kartenmenü · Rechtsklick, Tastatur, Boardwechsel, Rückgängig und Gastzugriff', async (t) => {
   const p = await simulatedDesktop(t);
   const source = p.locator('.task').filter({ hasText: 'Bildauswahl für die Startseite' });

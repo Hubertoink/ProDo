@@ -1512,6 +1512,16 @@ input[type='radio'] {
 .workspace-choice .option {
   overflow-wrap: anywhere;
 }
+.workspace-local {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.workspace-local .icon { color: #77738b; }
+.workspace-local .icon:hover { background: #fff0f2; color: #ac344e; }
+.delete-workspace .primary { background: #ae3450; }
+.delete-workspace .primary:hover { background: #982342; }
 .selected,
 .selected:hover {
   background: #f0ebff;

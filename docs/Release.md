@@ -4,14 +4,16 @@
 
 ## Änderungen
 
-- Mit Rechtsklick oder Umschalt + F10 kannst du Karten bearbeiten, duplizieren, dir zuweisen, abhaken, wieder öffnen oder archivieren.
-- Unter „Verschieben“ wählst du ein Board im selben Projekt, die Spalte und die Position. Kommentare, Anhänge und Abhängigkeiten bleiben erhalten. Auf Wunsch öffnet ProDo das Zielboard.
-- OpenAI, Pexafy und Pexels nutzen in der Windows-App die Proxy- und Zertifikatseinstellungen von Windows. Bei Bedarf kannst du einen festen HTTP-Proxy hinterlegen.
-- Unter Einstellungen → OpenAI & Bildersuche kannst du das Netzwerk ohne API-Schlüssel und Projektdaten testen. Gespeicherte Zugänge prüfst du separat über die Modellliste oder eine Bildsuche.
+- Das Archiv ist eine eigene Seite mit Suche und Boardfilter. Öffne eine archivierte Karte, um Details, Kommentare und Anhänge vor dem Wiederherstellen anzusehen. Neu archivierte Karten zeigen das Archivierungsdatum.
+- Im Profil kannst du lokale Arbeitsbereiche mit dem Papierkorb löschen. Zur Bestätigung gibst du den Namen ein. Teamdaten bleiben erhalten.
+- Die Desktop-App kann deine Anmeldung nach einem Neustart aus dem Systemschlüsselbund wiederherstellen. „Auf diesem Gerät angemeldet bleiben“ ist bei der Anmeldung vorausgewählt und lässt sich im Profil ausschalten.
+- ProDo unterscheidet eine fehlende oder abgelaufene Anmeldung von einer unterbrochenen Netzwerkverbindung.
 
-## Update von 1.5.0
+## Update von 1.5.0 oder 1.5.1
 
 Unter Windows und im AppImage öffne **Einstellungen → Nach Updates suchen**. Schließe vor der Installation den MCP-Adapter. Auf Omarchy und Arch Linux mit aktiviertem ProDo-Repository genügt `sudo pacman -Syu`.
+
+Wenn deine bisherige Sitzung beim Neustart endet, melde dich einmal erneut an. Die reguläre Sitzung gilt sieben Tage ab Anmeldung. Auf gemeinsam genutzten Geräten solltest du „Auf diesem Gerät angemeldet bleiben“ ausschalten. Browser und Desktop haben getrennte Anmeldungen.
 
 ## Erstinstallation oder Wechsel von 1.4
 

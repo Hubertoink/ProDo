@@ -21,8 +21,8 @@ function boardTypePicker(type) {
 // Drafts and the disclosure state are local UI preferences, never shared list entries.
 const listDrafts = new Map(),
   foldedDone = new Set();
-function clearListDrafts() {
-  for (const b of allBoards()) {
+function clearListDrafts(boards = allBoards()) {
+  for (const b of boards) {
     listDrafts.delete(b.id);
     foldedDone.delete(b.id);
   }
@@ -244,6 +244,6 @@ function archiveCompleted() {
     'Erledigte archivieren?',
     '<p>Die Einträge lassen sich über das Archiv wiederherstellen.</p>',
     'Archivieren',
-    () => commit('Einträge archiviert', () => completed.forEach((x) => (x.c.archived = true))),
+    () => commit('Einträge archiviert', () => completed.forEach(({ c }) => archiveCard(c))),
   );
 }

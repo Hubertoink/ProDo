@@ -187,8 +187,10 @@ class ChatStore {
 }
 let store: ChatStore | undefined;
 export function clearChats(eraseOwner?: string) {
-  if (store) for (const t of store.records.values()) store.stop(t);
-  store = undefined;
+  if (store && (!eraseOwner || store.owner === eraseOwner)) {
+    for (const t of store.records.values()) store.stop(t);
+    store = undefined;
+  }
   if (eraseOwner) {
     for (const key of Object.keys(localStorage))
       if (key.startsWith(prefix(eraseOwner))) localStorage.removeItem(key);

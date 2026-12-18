@@ -195,6 +195,7 @@ const Flow = (() => {
         }
         if (a.kind === 'archive' && !c.archived) {
           c.archived = true;
+          c.archivedAt = now.slice(0, 10);
           count++;
         }
         if (a.kind === 'move' && k.id !== a.value) {

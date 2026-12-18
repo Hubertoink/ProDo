@@ -9,6 +9,8 @@ let vault,
   busy = false,
   again = false,
   statusText = 'Lokal',
+  statusDetail = '',
+  loginReason = '',
   collisions = null;
 const uuidPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
 const canonical = (value) =>
@@ -148,12 +150,38 @@ async function request(path, body, url = team?.url, token = session) {
     throw Object.assign(Error(result.error || 'Serverfehler ' + res.status), { status: res.status });
   return result;
 }
-function setStatus(text) {
+function desktopSession(action, cache, token) {
+  return invoke('team_session', { action, url: serverURL(cache.url), id: cache.me.id, token });
+}
+async function restoreTeamLogin(cache) {
+  if (!cache) return;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('prodo.session') || 'null');
+    if (saved?.url === cache.url && saved.id === cache.me.id && saved.token) {
+      session = saved.token;
+      return;
+    }
+  } catch {}
+  if (!invoke || !cache.rememberLogin) return;
+  try {
+    session = (await desktopSession('read', cache)) || '';
+  } catch {
+    loginReason = 'Gespeicherte Anmeldung nicht verfügbar. Bitte die Schlüsselverwaltung entsperren oder erneut anmelden.';
+  }
+}
+function setStatus(text, detail = '') {
+  if (team && !session) {
+    text = 'Neu anmelden';
+    detail = loginReason || 'Auf diesem Gerät ist keine aktive Sitzung vorhanden. Deine Teamkopie ist lokal verfügbar.';
+  }
   statusText = text;
+  statusDetail = detail;
+  const info = $('#sync-detail');
+  if (info) info.textContent = [text, detail].filter(Boolean).join(' · ');
   const badge = $('#connection');
   if (badge) {
     badge.textContent = text;
-    badge.title = text;
+    badge.title = detail || text;
     badge.className = ['Lokal', 'Synchronisiert'].includes(text) ? 'ok' : 'pending';
   }
 }
@@ -228,11 +256,11 @@ function syncNow() {
     return;
   }
   busy = true;
-  const current = team;
+  const current = team, currentSession = session;
   (async () => {
     connectSocket();
     const snapshot = await request('sync?since=' + team.tick);
-    if (current !== team || dialog.open || dragging || pan || !menu.hidden) {
+    if (current !== team || currentSession !== session || dialog.open || dragging || pan || !menu.hidden) {
       again = true;
       return;
     }
@@ -255,7 +283,7 @@ function syncNow() {
       setStatus('Abgleich …');
       const sent = structuredClone(pack(data, team.base));
       const reply = await request('sync', edits);
-      if (team !== current) return;
+      if (team !== current || currentSession !== session) return;
       const ids = new Set(edits.map((x) => x.id));
       for (const row of sent) if (ids.has(row.id)) row.rev = reply.tick;
       team.base = sent;
@@ -268,10 +296,12 @@ function syncNow() {
     setStatus(again ? 'Abgleich …' : 'Synchronisiert');
   })()
     .catch((err) => {
-      if (current !== team) return;
+      if (current !== team || currentSession !== session) return;
       if (err.status === 401) {
         if (hosted) return lockWebSession();
         clearChats();
+        loginReason = 'Die Sitzung ist abgelaufen oder wurde beendet. Bitte erneut anmelden.';
+        if (invoke && team.rememberLogin) desktopSession('forget', team).catch(() => {});
         session = '';
         sessionStorage.removeItem('prodo.session');
         stopSocket();
@@ -279,11 +309,14 @@ function syncNow() {
       } else if (err.status === 409) {
         again = true;
       } else if (err.status) {
-        setStatus('Sync-Fehler');
+        setStatus('Sync-Fehler', err.message);
         notify(err.message);
+      } else if (err.name === 'TimeoutError' || err instanceof TypeError || !navigator.onLine) {
+        setStatus('Offline', !navigator.onLine ? 'Keine Netzwerkverbindung.' :
+          err.name === 'TimeoutError' ? 'Der Server antwortet nicht rechtzeitig.' :
+          'Teamserver nicht erreichbar. Netzwerk und Proxy prüfen. ProDo versucht es erneut.');
       } else {
-        setStatus('Offline');
-        console.warn(err.message);
+        setStatus('Sync-Fehler', err.message);
       }
     })
     .finally(() => {
@@ -365,6 +398,6 @@ function conflictFields(mine, other, local, remote) {
 }
 window.addEventListener('online', () => scheduleSync(0));
 window.addEventListener('offline', () => {
-  if (team) setStatus('Offline');
+  if (team) setStatus('Offline', 'Keine Netzwerkverbindung.');
 });
 dialog.addEventListener('close', () => scheduleSync(100));

@@ -110,7 +110,7 @@ function columnMenu(t, col) {
           'Karten archivieren?',
           `<p>Alle Karten aus „${esc(col.name)}“ kommen ins Archiv. Du kannst sie dort wiederherstellen.</p>`,
           'Archivieren',
-          () => commit('Karten archiviert', () => col.cards.forEach((c) => (c.archived = true))),
+          () => commit('Karten archiviert', () => col.cards.forEach(archiveCard)),
         );
       },
     ],
@@ -208,7 +208,7 @@ function protectCard(form, draft, card, archiveAction = 'archive-card') {
     $('.plain', prompt).onclick = () => prompt.close();
     $('.discard-action', prompt).onclick = () => {
       prompt.close();
-      if (archive) commit('Karte archiviert', () => (card.archived = true));
+      if (archive) commit('Karte archiviert', () => archiveCard(card));
       else dialog.close();
     };
     prompt.showModal();
@@ -221,7 +221,7 @@ function protectCard(form, draft, card, archiveAction = 'archive-card') {
   if (card)
     $('[data-act=' + archiveAction + ']', form).onclick = () => {
       if (changed()) confirmDiscard(true);
-      else commit('Karte archiviert', () => (card.archived = true));
+      else commit('Karte archiviert', () => archiveCard(card));
     };
 }
 function moveCardPanel({ b, col, c }) {
@@ -460,13 +460,6 @@ function findPanel(mine = false) {
   query.oninput = update;
   update();
 }
-function archivePanel() {
-  const cards = rows(board).filter((x) => x.c.archived);
-  panel(
-    'Archiv · ' + board.name,
-    `<div>${cards.map(({ c }) => `<div class="line"><span class="row-title">${esc(c.title)}</span>${btn('restore', 'ArchiveRestore', 'Wiederherstellen', 'plain', c.id)}</div>`).join('') || '<div class="empty">Keine archivierten Karten</div>'}</div>`,
-  );
-}
 function filterPanel() {
   const form = panel(
     'Karten filtern',
@@ -574,7 +567,7 @@ function settingsPanel() {
     ${btn('team', 'Users', 'Team verwalten', 'option')}
     </div>
     <div>${btn('template', 'Layers', 'Board aus Vorlage', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
-    <div class="inset"><h3>ProDo 1.5.1</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
+    <div class="inset"><h3>ProDo 1.5.2</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
     ${invoke ? btn('update', 'RefreshCw', 'Nach Updates suchen', 'option') : ''}
     <div class="line"><span class="row-title">Neue Karte</span><kbd>N</kbd></div>
     <div class="line"><span class="row-title">Suche</span><kbd>Strg K</kbd></div>

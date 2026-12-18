@@ -63,6 +63,7 @@ fn main() {
             write_workspace,
             desktop::set_key,
             desktop::has_key,
+            desktop::team_session,
             desktop::provider_proxy,
             desktop::save_provider_proxy,
             desktop::test_provider_network,

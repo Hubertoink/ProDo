@@ -2,10 +2,10 @@
 
 ## Omarchy und Arch Linux
 
-Lade die Datei `prodo-1.5.1-1-x86_64.pkg.tar.zst` aus dem [Release 1.5.1](https://github.com/Hubertoink/ProDo/releases/tag/v1.5.1) herunter. Öffne ein Terminal im Downloadordner. Auf einem aktuellen System installierst du das Paket so.
+Lade die Datei `prodo-1.5.2-1-x86_64.pkg.tar.zst` aus dem [Release 1.5.2](https://github.com/Hubertoink/ProDo/releases/tag/v1.5.2) herunter. Öffne ein Terminal im Downloadordner. Auf einem aktuellen System installierst du das Paket so.
 
 ```sh
-sudo pacman -U ./prodo-1.5.1-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prodo-1.5.2-1-x86_64.pkg.tar.zst
 ```
 
 Starte **ProDo** über den App-Starter oder mit `prodo` im Terminal. Für lokale Boards brauchst du keinen Server. Unter **Profil → Mit Teamserver verbinden** kannst du dich mit der HTTPS-Adresse deiner Installation anmelden.

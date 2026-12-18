@@ -45,22 +45,80 @@ function displaySecret(title, key, info) {
     }
   };
 }
+function emptyLocal(name, personName, layout) {
+  return {
+    schema: 1,
+    title: name,
+    people: [{ id: uid(), name: personName }],
+    projects: [{ id: uid(), name: name || 'Mein Projekt', boards: [newBoard('Aufgaben', 0, layout)] }],
+  };
+}
+function localChoice(w, index) {
+  const name = w.title || deviceLabel;
+  const current = index === 0;
+  return `<div class="workspace-local">
+    ${btn(current ? 'go-local' : 'other-local', 'HardDrive', name,
+      'option ' + (current && !team ? 'selected' : ''), current ? '' : index - 1)}
+    ${btn('delete-local', 'Trash2', 'Lokalen Arbeitsbereich löschen · ' + name, 'icon', index)}
+  </div>`;
+}
+function deleteLocal(w) {
+  if (hosted || !w || w === vault.team?.workspace || blocked) return;
+  const name = w.title || deviceLabel;
+  const boards = w.projects.flatMap((p) => p.boards);
+  const next = w === vault.local ? vault.others?.[0] : vault.local;
+  const form = panel(
+    'Lokalen Arbeitsbereich löschen?',
+    `<div class="inset"><h3>${esc(name)}</h3>
+      <p>Projekte · ${w.projects.length}　 Boards · ${boards.length}　 Karten · ${boards.flatMap(rows).length}</p></div>
+    <p>Alle lokalen Projekte, Karten, Anhänge und Chats in diesem Arbeitsbereich werden endgültig gelöscht. Deine Teamdaten bleiben erhalten.</p>
+    ${next ? '' : '<p class="hint">Anschließend wird ein leerer lokaler Arbeitsbereich angelegt.</p>'}
+    ${field('Zum Bestätigen „' + name + '“ eingeben', input('confirmLocal', '', 'required autocomplete="off"'))}`,
+    'Endgültig löschen',
+    (fd, f) => submitting(f, async () => {
+      if (fd.get('confirmLocal') !== name || blocked) throw Error('Bitte den Namen genau eingeben.');
+      const current = w === vault.local;
+      if (!current && !vault.others?.includes(w)) throw Error('Arbeitsbereich nicht mehr vorhanden.');
+      const owner = w.people[0].id;
+      if (current) vault.local = vault.others?.shift() || emptyLocal('', 'Ich', 'kanban');
+      else vault.others.splice(vault.others.indexOf(w), 1);
+      if (current && !team) switchWorkspace(null);
+      else {
+        dialog.close();
+        save(false);
+      }
+      await queue;
+      if (blocked) return;
+      clearListDrafts(boards);
+      clearChats(JSON.stringify(['local', owner]));
+      localStorage.removeItem('prodo.last.' + owner);
+      notify('Lokaler Arbeitsbereich gelöscht');
+    }),
+    'delete-workspace',
+  );
+  const confirm = $('[name=confirmLocal]', form);
+  const submit = $('[type=submit]', form);
+  submit.disabled = true;
+  confirm.oninput = () => (submit.disabled = confirm.value !== name);
+  confirm.focus();
+}
 function connectionPanel() {
   if (inDemo) return demoOptions();
   const cache = vault.team;
+  const locals = hosted ? [] : [vault.local, ...(vault.others || [])];
   const form = panel(
     'Arbeitsbereich',
     `<div class="workspace-choice">
-    ${!hosted ? btn('go-local', 'HardDrive', vault.local.title || deviceLabel, 'option ' + (!team ? 'selected' : '')) : ''}
-    ${(hosted ? [] : vault.others || []).map((w, i) => btn('other-local', 'HardDrive', w.title || deviceLabel, 'option', i)).join('')}
+    ${locals.map(localChoice).join('')}
     ${cache ? btn('go-team', 'Users', cache.workspace.people[0].name + ' · ' + new URL(cache.url).host, 'option ' + (team ? 'selected' : '')) : ''}
     </div>
     ${
       team
         ? `<div class="inset">
       <h3>${esc(team.me.teamName || 'Team')} · ${roleNames[team.me.role]}</h3>
-      <p>${esc(team.url)}</p><p>${esc(statusText)}</p>
+      <p>${esc(team.url)}</p><p id="sync-detail" role="status">${esc([statusText, statusDetail].filter(Boolean).join(' · '))}</p>
     </div>${session ? btn('refresh', 'RefreshCw', 'Jetzt synchronisieren', 'plain') : btn('login', 'User', 'Erneut anmelden', 'plain')}
+    ${invoke && session ? `<label class="tick"><input id="keep-session" type="checkbox" ${team.rememberLogin ? 'checked' : ''}>Auf diesem Gerät angemeldet bleiben</label>` : ''}
     ${vault.local && team.me.role !== 'guest' && !team.me.scope ? btn('import-project', 'FolderPlus', 'Lokales Projekt ins Team kopieren', 'option') : ''}
     ${btn('logout', 'Lock', 'Abmelden und Teamkopie entfernen', 'option danger')}`
         : `<div class="inset"><h3>Lokaler Modus</h3><p>Projekte bleiben auf diesem Gerät. Beim Verbinden werden keine lokalen Boards hochgeladen.</p></div>
@@ -71,6 +129,8 @@ function connectionPanel() {
     }`,
   );
   if (!hosted) $('[data-act=go-local]', form).onclick = () => switchWorkspace(null);
+  for (const el of $$('[data-act=delete-local]', form))
+    el.onclick = () => deleteLocal(locals[Number(el.dataset.id)]);
   $$('[data-act=other-local]', form).forEach(
     (el) =>
       (el.onclick = () => {
@@ -94,23 +154,28 @@ function connectionPanel() {
           if (!name) return;
           vault.others ??= [];
           vault.others.push(vault.local);
-          vault.local = {
-            schema: 1,
-            title: name,
-            people: [{ id: uid(), name: fd.get('label').trim() }],
-            projects: [
-              {
-                id: uid(),
-                name,
-                boards: [newBoard('Aufgaben', 0, fd.get('layout'))],
-              },
-            ],
-          };
+          vault.local = emptyLocal(name, fd.get('label').trim(), fd.get('layout'));
           switchWorkspace(null);
         },
       );
   if (cache) $('[data-act=go-team]', form).onclick = () => switchWorkspace(cache);
   if (!team) return;
+  const keep = $('#keep-session', form);
+  if (keep) keep.onchange = async () => {
+    const active = session;
+    keep.disabled = true;
+    try {
+      await desktopSession(keep.checked ? 'save' : 'forget', cache, keep.checked ? active : undefined);
+      if (session !== active || cache !== vault.team) return;
+      cache.rememberLogin = keep.checked;
+      save(false);
+    } catch (error) {
+      keep.checked = !!cache.rememberLogin;
+      feedback(form, error);
+    } finally {
+      keep.disabled = false;
+    }
+  };
   const refresh = $('[data-act=refresh]', form);
   if (refresh)
     refresh.onclick = () => {
@@ -130,9 +195,11 @@ function connectionPanel() {
           if (err.status !== 401) throw err;
         }
       }
+      if (invoke && team.rememberLogin) await desktopSession('forget', team);
       clearListDrafts();
       clearChats(chatOwner());
       session = '';
+      loginReason = '';
       sessionStorage.removeItem('prodo.session');
       vault.team = null;
       if (hosted) return lockWebSession(true);
@@ -150,12 +217,16 @@ function loginPanel(register) {
     ${register ? field('Einladung oder Einrichtungscode', input('code', '', 'type="password" required autocomplete="off"')) + field('Anzeigename', nameInput()) : ''}
     ${field('Benutzername', input('login', '', 'required minlength="3" maxlength="64" autocomplete="username"'))}
     ${field(register ? 'Passwort · mindestens 12 Zeichen' : 'Passwort', input('password', '', `required type="password" minlength="${register ? 12 : 1}" maxlength="160" autocomplete="${register ? 'new-password' : 'current-password'}"`))}
+    ${invoke ? `<label class="tick"><input type="checkbox" name="rememberLogin" ${vault.team?.rememberLogin === false ? '' : 'checked'}>Auf diesem Gerät angemeldet bleiben</label>
+      <p class="hint">Nur auf einem persönlichen Gerät aktivieren. ProDo speichert den Sitzungsschlüssel im Systemschlüsselbund bis zur Abmeldung oder bis die Sitzung abläuft.</p>` : ''}
     <p class="hint">${deviceLabel} wird eine Kopie für die Offline-Nutzung gespeichert. Abmelden entfernt diese Kopie.</p>
     ${register ? btn('login', 'User', 'Zur Anmeldung', 'text') : btn('signup', 'UserPlus', 'Einladung oder Einrichtungscode verwenden', 'text')}`,
     register ? 'Zugang erstellen' : 'Anmelden',
     (fd, form) =>
       submitting(form, async () => {
         const values = Object.fromEntries(fd);
+        const rememberLogin = !!invoke && fd.has('rememberLogin');
+        delete values.rememberLogin;
         const url = serverURL(values.url);
         delete values.url;
         if (register) {
@@ -185,9 +256,20 @@ function loginPanel(register) {
             tick: snapshot.tick,
           };
         }
+        let warning = '';
+        if (rememberLogin || (invoke && vault.team.rememberLogin)) {
+          try {
+            await desktopSession(rememberLogin ? 'save' : 'forget', vault.team, rememberLogin ? response.token : undefined);
+          } catch {
+            warning = 'Schlüsselverwaltung nicht verfügbar. Anmeldung gilt nur für dieses Fenster.';
+          }
+        }
+        vault.team.rememberLogin = rememberLogin && !warning;
+        loginReason = '';
         session = response.token;
         sessionStorage.setItem('prodo.session', JSON.stringify({ token: session, url, id: snapshot.me.id }));
         switchWorkspace(vault.team);
+        if (warning) notify(warning);
       }),
   );
 }

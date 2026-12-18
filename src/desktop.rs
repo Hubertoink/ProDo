@@ -38,6 +38,75 @@ pub fn has_key(service: String) -> bool {
     key(&service).is_some()
 }
 
+// Only the matching server and account may recover the saved desktop session.
+#[tauri::command]
+pub fn team_session(
+    action: String,
+    url: String,
+    id: String,
+    token: Option<String>,
+) -> Result<Option<String>, String> {
+    const ERROR: &str = "Die Schlüsselverwaltung für die Team-Anmeldung ist nicht verfügbar.";
+    let entry = keyring::Entry::new("ProDo", "TEAM_SESSION").map_err(|_| ERROR)?;
+    session_credential(&entry, &action, &url, &id, token)
+}
+
+fn session_credential(
+    entry: &keyring::Entry,
+    action: &str,
+    url: &str,
+    id: &str,
+    token: Option<String>,
+) -> Result<Option<String>, String> {
+    const ERROR: &str = "Die Schlüsselverwaltung für die Team-Anmeldung ist nicht verfügbar.";
+    if action == "save" {
+        let token = token.filter(|t| !t.is_empty()).ok_or(ERROR)?;
+        let value = serde_json::json!({"url":url,"id":id,"token":token});
+        entry.set_password(&value.to_string()).map_err(|_| ERROR)?;
+        return Ok(None);
+    }
+    let raw = match entry.get_password() {
+        Ok(raw) => raw,
+        Err(keyring::Error::NoEntry) => return Ok(None),
+        Err(_) => return Err(ERROR.into()),
+    };
+    let saved: Value = serde_json::from_str(&raw).map_err(|_| ERROR)?;
+    if saved["url"] != url || saved["id"] != id {
+        return Ok(None);
+    }
+    match action {
+        "read" => Ok(saved["token"].as_str().map(str::to_owned)),
+        "forget" => {
+            entry.delete_credential().map_err(|_| ERROR)?;
+            Ok(None)
+        }
+        _ => Err("Unbekannte Aktion.".into()),
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn desktop_session_is_bound_to_the_team_and_account() {
+    let unique = format!(
+        "ProDoTest-{}-{:?}",
+        std::process::id(),
+        std::time::SystemTime::now()
+    );
+    let item = keyring::Entry::new(&unique, "test-session").unwrap();
+    let url = "https://example.invalid";
+    let read = |action, url, id| session_credential(&item, action, url, id, None).unwrap();
+    assert_eq!(read("read", url, "a"), None);
+    session_credential(&item, "save", url, "a", Some("dummy".into())).unwrap();
+    let other_server = read("read", "https://other.invalid", "a");
+    let other_account = read("read", url, "b");
+    let own = read("read", url, "a");
+    read("forget", url, "a");
+    assert_eq!(read("read", url, "a"), None);
+    assert_eq!(other_server, None);
+    assert_eq!(other_account, None);
+    assert_eq!(own.as_deref(), Some("dummy"));
+}
+
 #[cfg(windows)]
 fn proxy_entry() -> Result<keyring::Entry, String> {
     keyring::Entry::new("ProDo", "WINDOWS_PROVIDER_PROXY")
