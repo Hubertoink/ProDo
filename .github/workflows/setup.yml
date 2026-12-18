@@ -1,0 +1,48 @@
+name: Windows-Setup
+on:
+  workflow_dispatch:
+    inputs:
+      windows_run:
+        description: ID eines erfolgreichen Windows-und-MCP-Builds von main
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Geprüften Windows-Build herunterladen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOWS_RUN: ${{ inputs.windows_run }}
+        run: |
+          if ($env:WINDOWS_RUN -notmatch '^[0-9]+$') { throw 'Ungültige Run-ID' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:WINDOWS_RUN" | ConvertFrom-Json
+          if ($run.path -ne '.github/workflows/windows.yml' -or $run.conclusion -ne 'success' -or
+              $run.head_branch -ne 'main' -or $run.event -notin 'push','workflow_dispatch' -or
+              $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY) { throw 'Build nicht zugelassen' }
+          $name = "ProDo-$($run.head_sha)"
+          gh run download $env:WINDOWS_RUN --name $name --dir dist
+          if ($LASTEXITCODE) { throw 'Download fehlgeschlagen' }
+          "App-Commit $($run.head_sha)" >> $env:GITHUB_STEP_SUMMARY
+      - name: NSIS bereitstellen
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --yes --no-progress
+          }
+      - name: Setup bauen und auf dem Testsystem prüfen
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./tools/setup.ps1 -TestInstall
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ProDo-Setup-${{ inputs.windows_run }}
+          path: dist/ProDo-*-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 14

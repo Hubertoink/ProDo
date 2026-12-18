@@ -4,7 +4,9 @@ ProDo 1.4.0 für Windows und kleine Teams. Der Desktop arbeitet lokal in SQLite.
 
 ## Start
 
-Entpacke das Windows-Paket und starte `ProDo.exe`. Das Paket findest du unter [GitHub Actions → Windows und MCP](https://github.com/Hubertoink/ProDo/actions/workflows/windows.yml) als Artefakt eines erfolgreichen Builds. Die Windows-Ausgabe braucht WebView2. Der Quellcode enthält keine Zugangsdaten.
+Lade im [aktuellen Release](https://github.com/Hubertoink/ProDo/releases/latest) das **Setup für Windows x64** herunter. Es installiert ProDo für dein Windows-Konto und legt eine Verknüpfung im Startmenü an. Falls WebView2 fehlt, benötigt das Setup zum Nachladen eine Internetverbindung. Bei der Deinstallation bleiben lokale Projekte erhalten.
+
+Alternativ kannst du die Windows-ZIP entpacken und `ProDo.exe` mit installiertem WebView2 direkt starten. Beide Varianten verwenden denselben lokalen Datenordner. Schließe ProDo vor einem Update.
 
 * Über das Profil links unten wechselst du den Arbeitsbereich. Mit **Leeren Arbeitsbereich erstellen** beginnst du mit einem eigenen Projekt. Die bisherigen Boards bleiben erhalten.
 * Über das Plus bei **Projekte** legst du ein Projekt an. Wähle **Board erstellen** unter dem Projektnamen, um weitere Kanban-Boards oder To-do-Listen im selben Projekt anzulegen. Im Boardmenü findest du Vorlagen, Namen und Hintergrund.
@@ -30,7 +32,7 @@ Der lokale Docker-Stack ist unter [http://127.0.0.1:4781](http://127.0.0.1:4781)
 2. Verwende einmalig `PRODO_SETUP_TOKEN` aus der lokalen `.env` oder den [Umgebungsvariablen des Mittwald-Containers **app**](docs/Betrieb.md#erster-zugang). Lege Namen, Benutzername und ein eigenes Passwort mit mindestens zwölf Zeichen fest. Der erste Zugang erhält die Adminrolle.
 3. Über **Team → Person einladen** kannst du eine Rolle und ein Projekt auswählen. Gib eine E-Mail-Adresse an oder teile den einmaligen Code und die Serveradresse vertraulich mit der eingeladenen Person. Codes gelten sieben Tage.
 4. Bei [aktiviertem Mailversand](docs/Betrieb.md#mailversand) bestätigst du unter **Team → E-Mail für Passwort-Reset** deine eigene Adresse. Für das Betreiberkonto gibt es dieselbe Funktion in der Verwaltung. Bei Bedarf wähle auf der jeweiligen Web-Anmeldung **Passwort vergessen?**.
-4. Zum Übernehmen eines lokalen Projekts nutze im Team unter **Profil** die Funktion **Lokales Projekt ins Team kopieren**. Die Kopie enthält Karten, Kommentare und Anhänge. Lokale Zuweisungen und personenbezogene Regeln entfallen. Anschließend entwickeln sich lokale und gemeinsame Kopie unabhängig voneinander.
+5. Zum Übernehmen eines lokalen Projekts nutze im Team unter **Profil** die Funktion **Lokales Projekt ins Team kopieren**. Die Kopie enthält Karten, Kommentare und Anhänge. Lokale Zuweisungen und personenbezogene Regeln entfallen. Anschließend entwickeln sich lokale und gemeinsame Kopie unabhängig voneinander.
 
 Adminzugänge verwalten Rollen und Zugänge. Mitglieder bearbeiten freigegebene Projekte. Gäste können lesen und Dateien herunterladen. Profilnamen sind für die Teamzuordnung im ganzen Team sichtbar.
 
