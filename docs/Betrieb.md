@@ -46,6 +46,8 @@ Der [Server-Workflow](../.github/workflows/server.yml) testet Teamzugang, Synchr
 4. Übertrage die Konfiguration mit `mw stack deploy --stack-id <stack-id> --compose-file compose.mittwald.yaml --env-file <geschützte-datei>`. Die CLI liest auch Umgebungsvariablen. Prüfe, welche optionalen API-Schlüssel gesetzt sind.
 5. Richte im Projekt die HTTPS-Subdomain für den Dienst `app` auf `8080/tcp` ein. Die Datenbank heißt intern `prodo-db`. Nur die App bekommt eine Domain. Prüfe `/health` per HTTPS, die Anmeldung, den Schreibzugriff bei Anhängen und die Zeile `ProDo backup` im Sicherungsprotokoll. Ein zusätzlicher Proxy muss WebSocket-Upgrades für `/api/events` unterstützen.
 
+Der Sicherungsdienst liest die Anhänge in `/data/files` und schreibt Archive nach `/backups`. Die Mittwald-Stack-API akzeptiert für das geteilte Volume nur `files:/data/files` und lehnt den Zusatz `:ro` ab. Der Backup-Container hat deshalb technisch auch Schreibzugriff auf die Anhänge. Im lokalen Stack ist das Volume für ihn schreibgeschützt.
+
 ### Erster Zugang
 
 Öffne die HTTPS-Adresse im Browser. Wähle **Einladung oder Einrichtungscode verwenden** und gib den Wert von `PRODO_SETUP_TOKEN` aus den Umgebungsvariablen des Containers **app** ein. Vergib einen Anzeigenamen, einen Benutzernamen und ein eigenes Passwort mit mindestens zwölf Zeichen. Das erste Konto erhält die Adminrolle. Der Einrichtungscode wird danach abgelehnt und kann auch kein Passwort zurücksetzen.

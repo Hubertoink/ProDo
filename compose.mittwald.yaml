@@ -38,7 +38,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - backups:/backups
-      - files:/data/files:ro
+      # Mittwald accepts volume:path only. The backup script reads this mount.
+      - files:/data/files
 volumes:
   files:
   postgres:
