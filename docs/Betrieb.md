@@ -34,19 +34,23 @@ Für die Bildersuche mit Pexafy hinterlegst du optional `PEXAFY_API_KEY` im Anwe
 
 ## Mittwald
 
-Der Entwurf für Mittwald steht in [compose.mittwald.yaml](../compose.mittwald.yaml). Er ist als Compose-Datei validiert. Ein Deployment im Kundenkonto steht aus. Voraussetzung ist aktiviertes [Container-Hosting](https://developer.mittwald.de/docs/v2/platform/workloads/containers/).
+Für [Container-Hosting bei Mittwald](https://developer.mittwald.de/docs/v2/platform/workloads/containers/) gibt es die [Stack-Konfiguration](../compose.mittwald.yaml). Verwende lokal die separate `compose.yaml`. Die Portzuordnungen der Mittwald-Datei würden auf einem gewöhnlichen Docker-Host auch PostgreSQL nach außen freigeben.
 
-1. Baue App und Sicherungsdienst mit den Dockerfiles aus dem Quellordner. Verwende für den Server einen eigenen Versions-Tag in deiner privaten Registry. Das UI-Bundle `ui/widgets.js` wird beim App-Build mitkopiert. Nach Änderungen an TypeScript erst `npm ci` und `npm run build` ausführen.
-2. Lade die beiden Images in deine Registry und erlaube dem Mittwald-Projekt den Abruf. `PRODO_IMAGE` und `PRODO_BACKUP_IMAGE` enthalten die vollständigen Image-Namen einschließlich Tag.
-3. Verwende einen eigenen Stack und neue Geheimnisse für den produktiven Server. Setze `POSTGRES_PASSWORD`, `PRODO_SETUP_TOKEN`, `PRODO_MODEL` und optional die Diensteschlüssel. Bei ungenutzten Diensten bleiben `OPENAI_API_KEY`, `PEXAFY_API_KEY` und `PEXELS_API_KEY` leer.
-4. Übernimm die Services, Volumes und Variablen in mStudio oder verwende die Stack-Funktion der Mittwald-CLI mit dem vorgesehenen Projekt. Die Datenbank heißt intern `database`. Nur die Anwendung auf Port 8080 soll eine öffentliche HTTPS-Domain erhalten. Der Datenbankport bleibt intern. Die Mittwald-Datei ist für die dortige Portzuordnung gedacht. Für lokale Docker-Starts verwende `compose.yaml`.
-5. Prüfe Schreibzugriff auf `/data/files` für UID 10001, den Verbindungsaufbau zu PostgreSQL und den Backup-Log. Falls ein vorgeschalteter Proxy betrieben wird, muss er WebSocket-Upgrades für `/api/events` unterstützen. Der Client fragt zusätzlich alle 15 Sekunden Änderungen ab. Für Uploads muss der Proxy die gewünschte Paketgröße bis höchstens 48 MiB durchlassen.
-6. Prüfe `/health` über HTTPS. Richte das erste Konto ein, teste mit einem Gast den Projektzugriff, synchronisiere eine Karte mit Anhang und prüfe eine Sicherung vor dem regulären Einsatz.
+### Images und Updates
 
-```powershell
-docker build -t prodo-app:1.2 .
-docker build -t prodo-backup:0.5 -f deploy/Dockerfile.backup .
-```
+Der [Server-Workflow](../.github/workflows/server.yml) testet Teamzugang, Synchronisation, Workflows und Sicherungen in einem isolierten Stack. Nach erfolgreicher Prüfung auf `main` veröffentlicht er zwei Images in der GitHub Container Registry. Beide tragen als Tag die vollständige Commit-ID. Der [Windows-Workflow](../.github/workflows/windows.yml) erzeugt die Windows- und Server-ZIPs. GitHub benötigt keinen Mittwald-Schlüssel. Ein neuer Push aktualisiert den laufenden Stack erst, wenn du die Image-Tags in mStudio oder über die CLI umstellst.
+
+1. Hinterlege einen Lesezugang für `ghcr.io` in den Registry-Einstellungen des Mittwald-Projekts. Verwende einen eigenen Stack.
+2. Erzeuge für die erste Installation mit `node tools/init-env.mjs` eine separate Konfiguration in einer frischen Kopie. Bewahre die Werte außerhalb des Repositories auf. `POSTGRES_PASSWORD` ist ein zufälliges Hex-Passwort. `PRODO_SETUP_TOKEN` ist der davon unabhängige Code für das erste Admin-Konto. Die Schlüssel für OpenAI und Bildersuche können leer bleiben.
+3. Setze `PRODO_IMAGE=ghcr.io/hubertoink/prodo:<commit>` und `PRODO_BACKUP_IMAGE=ghcr.io/hubertoink/prodo-backup:<commit>`. Ersetze `<commit>` durch den Tag aus dem erfolgreichen Server-Workflow. Bei Updates Datenbankpasswort, Volumes und Stack-ID beibehalten. Vorher sichern.
+4. Übertrage die Konfiguration mit `mw stack deploy --stack-id <stack-id> --compose-file compose.mittwald.yaml --env-file <geschützte-datei>`. Die CLI liest auch Umgebungsvariablen. Prüfe, welche optionalen API-Schlüssel gesetzt sind.
+5. Richte im Projekt die HTTPS-Subdomain für den Dienst `app` auf `8080/tcp` ein. Die Datenbank heißt intern `prodo-db`. Nur die App bekommt eine Domain. Prüfe `/health` per HTTPS, die Anmeldung, den Schreibzugriff bei Anhängen und die Zeile `ProDo backup` im Sicherungsprotokoll. Ein zusätzlicher Proxy muss WebSocket-Upgrades für `/api/events` unterstützen.
+
+### Erster Zugang
+
+Öffne die HTTPS-Adresse im Browser. Wähle **Einladung oder Einrichtungscode verwenden** und gib den Wert von `PRODO_SETUP_TOKEN` aus den Umgebungsvariablen des Containers **app** ein. Vergib einen Anzeigenamen, einen Benutzernamen und ein eigenes Passwort mit mindestens zwölf Zeichen. Das erste Konto erhält die Adminrolle. Der Einrichtungscode wird danach abgelehnt und kann auch kein Passwort zurücksetzen.
+
+Melde dich anschließend auf weiteren Geräten mit derselben Serveradresse und deinem Benutzernamen und Passwort an. Weitere Personen erhalten über **Team → Person einladen** je einen eigenen Einmalcode, gültig für sieben Tage. Der Mittwald-API-Schlüssel dient ausschließlich der Hosting-Verwaltung.
 
 ## Sicherung und Wiederherstellung
 

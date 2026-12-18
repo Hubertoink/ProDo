@@ -20,13 +20,13 @@ test('PostgreSQL, Rollen, Revisionen, Dateien und Zugriffssperren', { skip: !url
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(credentials),
   });
-  const { token } = root.ok
-    ? await root.json()
-    : await api('register', null, {
-        ...credentials,
-        code: process.env.PRODO_SETUP_TOKEN,
-        name: 'Test Admin',
-      });
+  const setup = { ...credentials, code: process.env.PRODO_SETUP_TOKEN, name: 'Test Admin' };
+  if (!root.ok) {
+    assert.equal(root.status, 401);
+    await api('register', null, { ...setup, code: crypto.randomUUID() }, 403);
+  }
+  const { token } = root.ok ? await root.json() : await api('register', null, setup);
+  await api('register', null, { ...setup, login: crypto.randomUUID() }, 403);
   const data = await api('sync', token);
   const project = data.items.find((x) => x.kind === 'project').id;
   const col = data.items.find((x) => x.kind === 'column' && x.project === project);

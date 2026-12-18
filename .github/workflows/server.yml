@@ -40,7 +40,8 @@ jobs:
           done
       - name: Images bauen und Datenbank starten
         run: |
-          docker compose build
+          # Publish the single linux/amd64 image that runs on the target server.
+          docker compose build --provenance=false
           docker compose up -d --wait --no-build
           curl --retry 20 --retry-delay 3 --retry-all-errors --fail --silent --show-error "$PRODO_TEST_URL/health"
       - name: Teamzugang, Rollen, Anhänge, Workflows und Browser prüfen
@@ -61,7 +62,8 @@ jobs:
             if [ "$service" = backup ]; then image="$image-backup"; fi
             ref="$image:$GITHUB_SHA"
             docker tag "$(docker compose images -q "$service")" "$ref"
-            docker push "$ref"
+            docker push --platform linux/amd64 "$ref"
+            docker buildx imagetools inspect "$ref"
             echo "- $ref" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Testsystem entfernen

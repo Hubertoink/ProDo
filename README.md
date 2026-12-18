@@ -23,7 +23,7 @@ Entpacke das Windows-Paket und starte `ProDo.exe`. Das Paket findest du unter [G
 Der lokale Docker-Stack ist unter [http://127.0.0.1:4781](http://127.0.0.1:4781) erreichbar, solange Docker läuft. Für einen anderen Rechner ist eine eigene HTTPS-Adresse erforderlich.
 
 1. Öffne in der App **Profil → Einladung oder Einrichtungscode verwenden**. Im Browser befindet sich derselbe Eintrag unter der Anmeldung.
-2. Verwende einmalig den Wert hinter `PRODO_SETUP_TOKEN=` aus der lokalen `.env`. Lege Namen, Benutzername und ein eigenes Passwort fest. Der erste Zugang erhält die Adminrolle.
+2. Verwende einmalig `PRODO_SETUP_TOKEN` aus der lokalen `.env` oder den [Umgebungsvariablen des Mittwald-Containers **app**](docs/Betrieb.md#erster-zugang). Lege Namen, Benutzername und ein eigenes Passwort mit mindestens zwölf Zeichen fest. Der erste Zugang erhält die Adminrolle.
 3. Über **Team → Person einladen** kannst du eine Rolle und ein Projekt auswählen. Teile den einmaligen Code und die Serveradresse vertraulich mit der eingeladenen Person. Codes gelten sieben Tage.
 4. Zum Übernehmen eines lokalen Projekts nutze im Team unter **Profil** die Funktion **Lokales Projekt ins Team kopieren**. Die Kopie enthält Karten, Kommentare und Anhänge. Lokale Zuweisungen und personenbezogene Regeln entfallen. Anschließend entwickeln sich lokale und gemeinsame Kopie unabhängig voneinander.
 

@@ -5,6 +5,7 @@ COPY server server
 COPY ui/engine.js ui/engine.js
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/work/server/target cargo build --locked --release --jobs 4 --manifest-path server/Cargo.toml && cp server/target/release/prodo-server /work/bin
 FROM debian:trixie-slim
+LABEL org.opencontainers.image.source="https://github.com/Hubertoink/ProDo"
 WORKDIR /opt/prodo
 COPY --from=build /work/bin /usr/local/bin/prodo-server
 COPY ui ui
