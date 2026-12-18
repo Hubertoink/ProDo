@@ -1,5 +1,6 @@
 name: Teamserver und Container
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -53,8 +54,10 @@ jobs:
           chmod +x target/mail-test-server
           PRODO_MAIL_TEST_BIN="$PWD/target/mail-test-server" node --test tests/mail.test.cjs
           docker compose exec -T backup sh -ec 'tar tzf /backups/day-*.tar.gz | grep -Fx tmp/prodo.dump'
+          sh deploy/update.sh
+          docker compose exec -T database psql -U prodo -d prodo -tAc "SELECT count(*)>0 FROM accounts" | grep -Fx t
       - name: Geprüfte Images mit Commit-ID veröffentlichen
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request'
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

@@ -1,13 +1,13 @@
 # Local packaging recipe for an already built ProDo checkout. See docs/Linux.md.
 pkgname=prodo
-pkgver=1.4.0
+pkgver=1.5.0
 pkgrel=1
 pkgdesc='Kanban, To-do-Listen und Projektdokumentation für kleine Teams'
 arch=('x86_64')
 url='https://github.com/Hubertoink/ProDo'
 license=('LicenseRef-ProDo')
 depends=('glibc' 'gcc-libs' 'gtk3' 'webkit2gtk-4.1' 'libsoup3' 'dbus'
-         'wayland' 'glib2' 'gdk-pixbuf2' 'cairo' 'hicolor-icon-theme')
+         'wayland' 'glib2' 'gdk-pixbuf2' 'cairo' 'hicolor-icon-theme' 'gnupg')
 optdepends=('gnome-keyring: persönlicher Schlüsselbund über Secret Service'
             'xdg-desktop-portal-gtk: Dateiauswahl bei der Verwendung von Wayland')
 options=('!strip' '!debug')
@@ -17,6 +17,8 @@ package() {
     grep -Fxq "version = \"$pkgver\"" Cargo.toml || return 1
     install -Dm755 target/release/prodo "$pkgdir/usr/bin/prodo"
     install -Dm755 target/release/prodo-mcp "$pkgdir/usr/bin/prodo-mcp"
+    install -Dm755 tools/arch/prodo-repo "$pkgdir/usr/bin/prodo-repo"
+    install -Dm644 tools/arch/prodo.asc "$pkgdir/usr/share/prodo/prodo.asc"
     install -Dm644 tools/arch/prodo.desktop "$pkgdir/usr/share/applications/prodo.desktop"
     install -Dm644 icons/icon.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/prodo.png"
     install -Dm644 ui/assets/prodo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/prodo.svg"

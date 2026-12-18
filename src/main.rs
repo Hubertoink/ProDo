@@ -7,6 +7,8 @@ use tauri::{Manager, State};
 #[cfg(not(feature = "smoke"))]
 mod desktop;
 mod store;
+#[cfg(not(feature = "smoke"))]
+mod updates;
 type Database = Mutex<Connection>;
 
 #[tauri::command]
@@ -52,17 +54,21 @@ fn main() {
             ])
     };
     #[cfg(not(feature = "smoke"))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        read_workspace,
-        write_workspace,
-        desktop::set_key,
-        desktop::has_key,
-        desktop::provider,
-        desktop::ai_model,
-        desktop::ai_stream,
-        desktop::stop_ai,
-        desktop::save_as
-    ]);
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            updates::check_update,
+            updates::install_update,
+            read_workspace,
+            write_workspace,
+            desktop::set_key,
+            desktop::has_key,
+            desktop::provider,
+            desktop::ai_model,
+            desktop::ai_stream,
+            desktop::stop_ai,
+            desktop::save_as
+        ]);
     builder
         .setup(|app| {
             #[cfg(feature = "smoke")]

@@ -67,6 +67,13 @@ FunctionEnd
 
 Section "ProDo"
   SetShellVarContext current
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    ; Let the updater finish exiting before opening the running executable for writing.
+    Sleep 1000
+  ${EndIf}
   Call CheckWebView
   ${If} $0 == ""
     DetailPrint "Microsoft Edge WebView2 wird installiert …"
@@ -99,6 +106,20 @@ Section "ProDo"
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNKEY}" "EstimatedSize" "$0"
 SectionEnd
+
+Function .onInstSuccess
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    ClearErrors
+    ${GetOptions} $R0 "/R" $R1
+    ${IfNot} ${Errors}
+      SetOutPath "$INSTDIR"
+      Exec '"$INSTDIR\ProDo.exe"'
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
 
 Section "Uninstall"
   SetShellVarContext current

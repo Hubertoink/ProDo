@@ -23,11 +23,13 @@ function New-ProDoArchive {
 New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
 Copy-Item -LiteralPath 'target/release/prodo.exe' -Destination 'ProDo.exe' -Force
 Copy-Item -LiteralPath 'target/release/prodo-mcp.exe' -Destination 'dist/prodo-mcp.exe' -Force
-New-ProDoArchive 'ProDo-1.4.0-Windows-x64.zip' @(
+$version = (Get-Content -Raw -LiteralPath 'tauri.conf.json' | ConvertFrom-Json).version
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Ungültige Version' }
+New-ProDoArchive "ProDo-$version-Windows-x64.zip" @(
     'ProDo.exe','dist/prodo-mcp.exe','README.md','docs','ui/assets/lucide-LICENSE',
     'ui/assets/dm-sans-LICENSE','ui/assets/warp-echo-LICENSE.txt','ui/widgets.js.LEGAL.txt'
 )
-New-ProDoArchive 'ProDo-1.4.0-Server.zip' @(
+New-ProDoArchive "ProDo-$version-Server.zip" @(
     'server/src','server/Cargo.toml','server/Cargo.lock','server/schema.sql','providers/src',
     'providers/Cargo.toml','ui','tools/init-env.mjs','deploy','.dockerignore','.env.example',
     'Dockerfile','compose.yaml','compose.mittwald.yaml','docs','README.md'

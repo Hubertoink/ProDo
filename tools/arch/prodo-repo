@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# The app never invokes this command or requests privileges.
+set -euo pipefail
+export PATH=/usr/bin
+key=/usr/share/prodo/prodo.asc
+fingerprint=C9B43627158F6B50F286BA4839DA1D5A69733EB2
+base=https://github.com/Hubertoink/ProDo/releases/latest/download
+if [[ $EUID != 0 || ${1:-} != enable ]]; then
+    echo 'Aufruf: sudo prodo-repo enable' >&2
+    exit 1
+fi
+if pacman-conf --repo-list | grep -Fxq prodo; then
+    echo 'Das Repository prodo ist bereits eingetragen.'
+    exit 0
+fi
+[[ $(gpg --batch --with-colons --show-keys "$key" | awk -F: '$1=="fpr"{print $10}') == "$fingerprint" ]] ||
+    { echo 'Ungültiger ProDo-Schlüssel.' >&2; exit 1; }
+printf 'ProDo-Signaturschlüssel %s\n' "$fingerprint"
+echo 'Dieser Schlüssel wird für pacman systemweit als vertrauenswürdig eingetragen.'
+read -r -p 'Repository aktivieren? [j/N] ' choice
+[[ $choice == j || $choice == J ]] || exit 1
+pacman-key --add "$key"
+pacman-key --lsign-key "$fingerprint"
+cp -p --no-clobber /etc/pacman.conf /etc/pacman.conf.before-prodo
+printf '\n[prodo]\nSigLevel = Required TrustedOnly\nServer = %s\n' "$base" >> /etc/pacman.conf
+echo 'ProDo ist eingerichtet. Starte jetzt sudo pacman -Syu.'

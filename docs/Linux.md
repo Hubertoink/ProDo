@@ -2,15 +2,24 @@
 
 ## Omarchy und Arch Linux
 
-Lade die Datei `prodo-1.4.0-1-x86_64.pkg.tar.zst` aus dem [Release 1.4.0](https://github.com/Hubertoink/ProDo/releases/tag/v1.4.0) herunter. Öffne ein Terminal im Downloadordner. Auf einem aktuellen System installierst du das Paket so.
+Lade die Datei `prodo-1.5.0-1-x86_64.pkg.tar.zst` aus dem [Release 1.5.0](https://github.com/Hubertoink/ProDo/releases/tag/v1.5.0) herunter. Öffne ein Terminal im Downloadordner. Auf einem aktuellen System installierst du das Paket so.
 
 ```sh
-sudo pacman -U ./prodo-1.4.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./prodo-1.5.0-1-x86_64.pkg.tar.zst
 ```
 
 Starte **ProDo** über den App-Starter oder mit `prodo` im Terminal. Für lokale Boards brauchst du keinen Server. Unter **Profil → Mit Teamserver verbinden** kannst du dich mit der HTTPS-Adresse deiner Installation anmelden.
 
-Das Paket wird lokal installiert. Für spätere Updates lade die neue Paketdatei aus den Releases herunter und verwende erneut `pacman -U`. Mit `sudo pacman -R prodo` entfernst du die Programme. Deine Daten im Home-Verzeichnis bleiben erhalten.
+Das Paket wird lokal installiert. Vergleiche vor der ersten Installation die SHA-256-Prüfsumme mit `SHA256SUMS.txt` im Release. Für spätere Updates kannst du das signierte Repository aktivieren.
+
+```sh
+sudo prodo-repo enable
+sudo pacman -Syu
+```
+
+Bestätige die Einrichtung nur, wenn du dem ProDo-Schlüssel `C9B43627158F6B50F286BA4839DA1D5A69733EB2` vertraust. Er erhält systemweites Vertrauen für pacman. Das Skript sichert die Konfiguration unter `/etc/pacman.conf.before-prodo` und ergänzt am Ende von `/etc/pacman.conf` den Abschnitt `[prodo]`. Pakete und Datenbank müssen signiert sein. Die App startet keine Befehle mit Root-Rechten.
+
+Für Updates genügt anschließend `sudo pacman -Syu`. Ohne Repository kannst du weiterhin das neue Paket über `pacman -U` installieren. Die Deinstallation mit `sudo pacman -R prodo` erhält deine Daten im Home-Verzeichnis. Zum Abschalten des Repositorys entferne den zugehörigen Abschnitt aus der Konfiguration und lösche den Schlüssel mit `sudo pacman-key --delete C9B43627158F6B50F286BA4839DA1D5A69733EB2`.
 
 ## Daten und Schlüssel
 

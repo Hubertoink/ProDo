@@ -2,3 +2,6 @@
 *.woff2 binary
 *.jpg binary
 *.ico binary
+*.png binary
+*.sh text eol=lf
+tools/arch/prodo-repo text eol=lf

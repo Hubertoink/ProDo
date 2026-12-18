@@ -170,6 +170,7 @@ function renderNav() {
         .join('')}
     </div>
     <div class="foot">
+      ${updateBadge()}
       ${btn('team', 'Users', 'Team', 'nav', '', 18)}${btn('archive', 'Archive', 'Archiv', 'nav', '', 18)}${btn('settings', 'Settings', 'Einstellungen', 'nav', '', 18)}
       <button class="profile" data-act="profile" title="Arbeitsbereich wechseln">${face(data.people[0])}<div><b>${esc(data.people[0].name)}</b><small id="connection" class="${['Lokal', 'Synchronisiert'].includes(statusText) ? 'ok' : 'pending'}">${esc(statusText)}</small></div>${icon('ChevronsUpDown', 16)}</button>
     </div>`;
@@ -350,6 +351,9 @@ document.addEventListener('click', (e) => {
   const p = data.projects.find((x) => x.id === id);
   if (collisions && ['profile', 'team', 'settings'].includes(act)) return conflictPanel();
   switch (act) {
+    case 'update':
+      updatePanel();
+      break;
     case 'print':
       window.print();
       break;
@@ -665,6 +669,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     shell.hidden = false;
     render();
     connectSaved();
+    if (invoke) setTimeout(checkVersion, 1800);
   } catch (e) {
     failed(e);
   }

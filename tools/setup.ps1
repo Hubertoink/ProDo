@@ -34,7 +34,8 @@ if ($TestInstall) {
     $uninstall = Join-Path $testDir 'Uninstall.exe'
     $marker = Join-Path $testDir 'benutzerdaten-test.txt'
     foreach ($phase in 'Installation','Aktualisierung') {
-        $setup = Start-Process -FilePath $installer -WindowStyle Hidden -ArgumentList "/S /D=$testDir" -Wait -PassThru
+        $arguments = if ($phase -eq 'Installation') { "/S /D=$testDir" } else { '/S /UPDATE' }
+        $setup = Start-Process -FilePath $installer -WindowStyle Hidden -ArgumentList $arguments -Wait -PassThru
         if ($setup.ExitCode -ne 0) { throw "Setup-Fehler $($setup.ExitCode)" }
         $item = Get-ItemProperty -LiteralPath $reg
         if ($item.InstallLocation -ne $testDir -or $item.DisplayVersion -ne $version -or

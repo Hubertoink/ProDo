@@ -1,5 +1,10 @@
 name: Windows und MCP
 on:
+  workflow_call:
+    inputs:
+      setup:
+        type: boolean
+        default: false
   push:
     branches: [main]
   pull_request:
@@ -27,9 +32,20 @@ jobs:
       - run: cargo test --manifest-path providers/Cargo.toml --locked
       - run: node --test tests/mcp.test.cjs
       - run: ./tools/package.ps1
+      - name: Windows-Setup bauen und testen
+        if: inputs.setup
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --yes --no-progress
+          }
+          ./tools/setup.ps1 -TestInstall
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ProDo-${{ github.sha }}
-          path: dist/ProDo-*.zip
+          path: |
+            dist/ProDo-*.zip
+            dist/ProDo-*-Setup-x64.exe
           if-no-files-found: error
           retention-days: 14

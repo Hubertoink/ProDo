@@ -1,7 +1,7 @@
 services:
   app:
     build: .
-    image: prodo-app:1.4
+    image: prodo-app:1.5
     restart: unless-stopped
     ports:
       - "127.0.0.1:${PRODO_PORT:-4781}:8080"

@@ -1,4 +1,4 @@
-# Betrieb von ProDo 1.4
+# Betrieb von ProDo 1.5
 
 ## Lokaler Teamserver
 
@@ -21,6 +21,10 @@ Invoke-RestMethod -Uri http://127.0.0.1:4781/health
 Beim ersten Start das Admin-Konto mit dem Einrichtungscode anlegen. Sobald das erste Konto existiert, akzeptiert der Server nur noch Einladungen. Passwort-Hashes verwenden Argon2id. Anmeldeversuche sind pro Benutzername auf zwölf Versuche in fünf Minuten bis zum nächsten Erfolg begrenzt. Sitzungen laufen nach sieben Tagen ab.
 
 ## Aktualisierung und API-Zugang
+
+Für den lokalen Linux-Compose-Stack entpacke die Dateien des neuen Serverpakets ins bisherige Verzeichnis und behalte die vorhandene `.env` und den Projektnamen. Führe dort `sh deploy/update.sh` aus. Das Skript prüft die drei Dienste, baut die Images, stoppt die App und sichert PostgreSQL und die Anhänge in `backups/before-update-*.tar.gz`. Es prüft das Archiv und das Inhaltsverzeichnis des Datenbank-Dumps vor dem Wechsel. Bei einem Sicherungsfehler startet die alte App wieder. Nach dem Wechsel prüft es `/health`. Bei einem fehlgeschlagenen Start nach einer Migration ist die Wiederherstellung eine bewusste Betreiberentscheidung.
+
+Auf Mittwald erfolgt die Freigabe getrennt vom GitHub-Release. Vor dem App-Wechsel zuerst den Backup-Dienst mit dem neuen Commit aktualisieren und die frische Erfolgsmeldung im Log prüfen. Dann nur den App-Dienst aktualisieren. Die bestehenden Umgebungsvariablen und Volumes übernehmen. Eine Veröffentlichung ändert keine laufende Installation.
 
 Sichere vor dem Update die Volumes. Behalte das bestehende Compose-Projekt und die Datenbank bei. Für den Anwendungsdienst genügt lokal `docker compose up -d --no-deps --build app`. Aktualisiere die Windows-Clients und lade Browserseiten neu, bevor du neue Workflows im Team anlegst. Vorhandene Boards und Regeln werden beim Lesen berücksichtigt. Die bisherigen einfachen Regeln bleiben wirksam. Die erweiterten Workflows erfordern mindestens Version 1.0. Für Abhängigkeiten mit Board- und Spaltenbedingungen müssen Teamserver und Clients mindestens Version 1.2 verwenden. Ältere Clients prüfen nur den Erledigt-Status. Vorhandene Verknüpfungen behalten diese Bedingung.
 
@@ -81,6 +85,14 @@ Beim Start prüft der Dienst die Anmeldung ohne Nachrichten zu verschicken. Im L
 **Eigene Adresse bestätigen** geht unter **Team → E-Mail für Passwort-Reset** und separat im Betreiberbereich. Aktuelles Passwort eingeben und den zwölfstelligen Code aus der E-Mail innerhalb von 15 Minuten bestätigen. Bis dahin bleibt eine zuvor bestätigte Adresse gültig. Eine Einladung allein hinterlegt keine Adresse. Die persönliche Wiederherstellungsadresse wird in der Datenbank und in Sicherungen gespeichert und gelangt nicht in die Team-Synchronisation.
 
 **Passwort vergessen?** auf der jeweiligen Web-Anmeldung fordert mit dem Benutzernamen einen einmaligen Link an. Der Link gilt 15 Minuten. Nach zwei Minuten kann ein neuer Link angefordert werden, der den vorherigen ersetzt. Nach erfolgreicher Änderung erlöschen alle Sitzungen und MCP-Zugänge dieses Kontos. Ohne zuvor bestätigte Adresse gibt es keinen automatischen Reset. Richte die Wiederherstellung vor allem für das Betreiberkonto direkt nach der Erstanmeldung ein.
+
+## Neue Version veröffentlichen
+
+Versionsnummer in Cargo, npm, Tauri, den Einstellungen und dem Arch-Paket aktualisieren. Die Lockdateien und den Abschnitt **Änderungen** in `docs/Release.md` mit einchecken. Starte unter GitHub Actions **ProDo Release** für `main` oder pushe einen passenden `vX.Y.Z`-Tag für einen Commit aus `main`. Pro Version genügt einer der beiden Wege.
+
+Der Workflow baut und prüft Windows-Setup, AppImage, Arch-Paket und Container. Er signiert die Pakete in der GitHub-Umgebung `prodo-release`, prüft Signaturen und Uploads und veröffentlicht den Entwurf erst danach. Das Update-Manifest liegt unter `releases/latest/download/latest.json`. Ein vorhandenes Release wird nicht überschrieben.
+
+Für den Signierjob sind die Umgebungsgeheimnisse `TAURI_SIGNING_PRIVATE_KEY` und `PRODO_ARCH_SIGNING_KEY` erforderlich. Letzteres enthält einen Base64-kodierten binären GnuPG-Export. Sichere beide privaten Schlüssel außerhalb des Repositorys. Der öffentliche Tauri-Schlüssel steckt in der installierten App. Bei einem Verlust ist der Wechsel auf einen neuen Schlüssel für bereits ausgelieferte Apps nur über eine manuelle Installation möglich.
 
 ## Sicherung und Wiederherstellung
 

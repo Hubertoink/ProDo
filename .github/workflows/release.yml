@@ -1,0 +1,122 @@
+name: ProDo Release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          version=$(jq -er .version tauri.conf.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_REF" == "refs/heads/main" || "$GITHUB_REF" == "refs/tags/v$version" ]]
+          for file in Cargo.toml server/Cargo.toml; do grep -Fxq "version = \"$version\"" "$file"; done
+          grep -Fxq "pkgver=$version" tools/arch/PKGBUILD
+          [[ "$(jq -r .version package.json)" == "$version" ]]
+          if gh release view "v$version" >/dev/null 2>&1; then echo 'Release existiert bereits'; exit 1; fi
+          latest=$(gh release view --json tagName --jq .tagName)
+          [[ $(printf '%s\n' "$latest" "v$version" | sort -V | tail -1) == "v$version" ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+  windows:
+    needs: prepare
+    uses: ./.github/workflows/windows.yml
+    with:
+      setup: true
+  linux:
+    needs: prepare
+    uses: ./.github/workflows/linux.yml
+  server:
+    needs: prepare
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/server.yml
+  arch:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: |
+          npm ci
+          npm run build
+          mkdir -p dist
+          docker run --rm -v "$PWD:/source:ro" -v "$PWD/dist:/out" archlinux:base-devel bash /source/tools/arch/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ProDo-Arch-${{ github.sha }}
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+  publish:
+    needs: [prepare, windows, linux, server, arch]
+    runs-on: ubuntu-latest
+    environment: prodo-release
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Signaturwerkzeuge vorbereiten
+        run: |
+          mkdir -p target
+          sudo apt-get update -qq
+          sudo apt-get install -y minisign
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit @tauri-apps/cli@2.13.1
+          mv dist/*.AppImage "dist/ProDo-$VERSION-x86_64.AppImage"
+          docker pull archlinux:base-devel
+      - name: Arch-Paket und Paketdatenbank signieren und prüfen
+        env:
+          ARCH_KEY: ${{ secrets.PRODO_ARCH_SIGNING_KEY }}
+        run: |
+          printf %s "$ARCH_KEY" | tr -d '[:space:]' | base64 -d | docker run --rm -i \
+            --tmpfs /run/keys:mode=700 -v "$PWD/dist:/assets" -v "$PWD/tools/arch/prodo.asc:/public.asc:ro" \
+            -v "$PWD/tools/arch/sign.sh:/sign.sh:ro" archlinux:base-devel bash /sign.sh
+      - name: Setup und AppImage mit Versionsbindung signieren
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          for file in dist/*.exe dist/*.AppImage; do
+            "$RUNNER_TEMP/cli/node_modules/.bin/tauri" signer sign --app-version "$VERSION" "$file" >/dev/null
+          done
+      - name: Signaturen verifizieren und Update-Manifest erstellen
+        run: node tools/release.mjs
+      - name: Release nach Prüfung aller Dateien veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$VERSION"
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "ProDo $VERSION" --notes-file target/release-notes.md dist/*
+          gh release view "$tag" --json assets --jq '.assets[] | [.digest, .name] | @tsv' | sort > target/uploaded
+          (cd dist && sha256sum * | awk '{print "sha256:"$1"\t"$2}' | sort) > target/expected
+          diff -u target/expected target/uploaded
+          gh release edit "$tag" --draft=false --latest

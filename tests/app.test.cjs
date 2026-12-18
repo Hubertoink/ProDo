@@ -27,6 +27,56 @@ async function screenshot(p, name) {
   await p.waitForTimeout(300);
   await p.screenshot({ path: 'target/' + name + '.png' });
 }
+test('Desktop-Updates, Erinnerungen, Signaturfehler und pacman', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.addInitScript(() => {
+    window.channel = 'windows';
+    window.__TAURI__ = { core: {
+      Channel: class {},
+      invoke: async (method,args) => {
+        if(method==='read_workspace') return {revision:0,data:null};
+        if(method==='write_workspace') return 1;
+        if(method==='check_update') return {
+          platform:window.channel,
+          release:window.current ? null : {version:'1.6.0',notes:'• Kalender und Aufgaben\n• Schnellere Suche <test>'}
+        };
+        if(method==='install_update') {
+          window.installed = args.version;
+          args.progress.onmessage({received:12582912,total:25165824});
+          await new Promise(resolve=>setTimeout(resolve,300));
+          throw 'Signaturprüfung fehlgeschlagen';
+        }
+      }
+    }};
+  });
+  await p.goto(local);
+  await p.locator('.update-notice').click();
+  await p.locator('#remind').waitFor();
+  assert.match(await p.locator('.update-notes').textContent(), /<test>/);
+  await screenshot(p,'update-dialog');
+  await p.locator('#remind').click();
+  assert.equal(await p.locator('.update-notice').count(),0);
+  const manual = async () => {
+    await act(p,'settings');
+    await p.locator('dialog [data-act=update]').click();
+  };
+  await manual();
+  await p.locator('#install-update').click();
+  await p.getByText(/50 %/).waitFor();
+  await p.getByText('Signaturprüfung fehlgeschlagen').waitFor();
+  assert.equal(await p.evaluate(()=>window.installed),'1.6.0');
+  await p.evaluate(()=>window.channel='arch');
+  await p.locator('#retry-update').click();
+  await p.getByText('sudo pacman -Syu',{exact:true}).waitFor();
+  assert.equal(await p.locator('#install-update').textContent(),'Befehl kopieren');
+  await p.keyboard.press('Escape');
+  await p.evaluate(()=>window.current=true);
+  await manual();
+  await p.getByText('ProDo ist aktuell').waitFor();
+  assert.deepEqual(errors,[]);
+});
 test('Lokale Karten, Anhänge, Drag & Drop, Suche, Dokumentation und Kalender', async (t) => {
   const b = await chromium.launch();
   t.after(() => b.close());
