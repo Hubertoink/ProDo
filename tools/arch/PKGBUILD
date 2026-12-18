@@ -1,0 +1,27 @@
+# Local packaging recipe for an already built ProDo checkout. See docs/Linux.md.
+pkgname=prodo
+pkgver=1.4.0
+pkgrel=1
+pkgdesc='Kanban, To-do-Listen und Projektdokumentation für kleine Teams'
+arch=('x86_64')
+url='https://github.com/Hubertoink/ProDo'
+license=('LicenseRef-ProDo')
+depends=('glibc' 'gcc-libs' 'gtk3' 'webkit2gtk-4.1' 'libsoup3' 'dbus'
+         'wayland' 'glib2' 'gdk-pixbuf2' 'cairo' 'hicolor-icon-theme')
+optdepends=('gnome-keyring: persönlicher Schlüsselbund über Secret Service'
+            'xdg-desktop-portal-gtk: Dateiauswahl bei der Verwendung von Wayland')
+options=('!strip' '!debug')
+
+package() {
+    cd "$startdir/../.."
+    grep -Fxq "version = \"$pkgver\"" Cargo.toml || return 1
+    install -Dm755 target/release/prodo "$pkgdir/usr/bin/prodo"
+    install -Dm755 target/release/prodo-mcp "$pkgdir/usr/bin/prodo-mcp"
+    install -Dm644 tools/arch/prodo.desktop "$pkgdir/usr/share/applications/prodo.desktop"
+    install -Dm644 icons/icon.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/prodo.png"
+    install -Dm644 ui/assets/prodo.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/prodo.svg"
+    for file in README.md docs/*.md docs/QuickJS-LICENSE.txt ui/widgets.js.LEGAL.txt ui/assets/*LICENSE*; do
+        install -Dm644 "$file" "$pkgdir/usr/share/doc/prodo/$file"
+    done
+    install -Dm644 ui/assets/*LICENSE* ui/widgets.js.LEGAL.txt -t "$pkgdir/usr/share/licenses/prodo/"
+}

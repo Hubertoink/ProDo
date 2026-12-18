@@ -1,8 +1,10 @@
 # ProDo · ProjectDocumentation
 
-ProDo 1.4.0 für Windows und kleine Teams. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
+ProDo 1.4.0 für Windows und Linux. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
 
 ## Start
+
+Für **Omarchy und Arch Linux** findest du im [Release](https://github.com/Hubertoink/ProDo/releases/tag/v1.4.0) das Paket für x86_64. Die [Linux-Anleitung](docs/Linux.md) erklärt Installation, Datenordner und MCP.
 
 Lade im [aktuellen Release](https://github.com/Hubertoink/ProDo/releases/latest) das **Setup für Windows x64** herunter. Es installiert ProDo für dein Windows-Konto und legt eine Verknüpfung im Startmenü an. Falls WebView2 fehlt, benötigt das Setup zum Nachladen eine Internetverbindung. Bei der Deinstallation bleiben lokale Projekte erhalten.
 

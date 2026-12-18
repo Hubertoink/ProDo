@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=ProDo
+GenericName=Project Management
+GenericName[de]=Projektverwaltung
+Comment=Organize projects with Kanban boards, tasks and workflows
+Comment[de]=Projekte mit Kanban-Boards, Aufgaben und Workflows organisieren
+Exec=prodo
+Icon=prodo
+Terminal=false
+StartupWMClass=prodo
+Categories=Office;ProjectManagement;
+Keywords=Kanban;Tasks;Projects;To-do;
+Keywords[de]=Kanban;Aufgaben;Projekte;To-do;
