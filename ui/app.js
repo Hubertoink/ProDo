@@ -265,6 +265,7 @@ function laneMarkup(b, include, choose) {
     .join('');
 }
 function renderCanvas() {
+  if (menuTarget && canvas.contains(menuTarget)) closeMenu();
   const prev = new Map($$('.stack').map((el) => [el.dataset.col, el.scrollTop]));
   const focus = listFocus();
   endPan();
@@ -316,7 +317,7 @@ function closeMenu() {
   menu.innerHTML = '';
   menuTarget = null;
 }
-function popup(target, actions) {
+function popup(target, actions, point) {
   menuTarget = target;
   menu.innerHTML = actions
     .filter(Boolean)
@@ -324,9 +325,10 @@ function popup(target, actions) {
     .join('');
   menu.hidden = false;
   const r = target.getBoundingClientRect(),
-    left = r.left > innerWidth / 2 ? r.right - menu.offsetWidth : r.left;
+    left = point ? point.clientX : r.left > innerWidth / 2 ? r.right - menu.offsetWidth : r.left,
+    top = point ? point.clientY : r.bottom + 6;
   menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, left)) + 'px';
-  menu.style.top = Math.max(5, Math.min(innerHeight - menu.offsetHeight - 8, r.bottom + 6)) + 'px';
+  menu.style.top = Math.max(5, Math.min(innerHeight - menu.offsetHeight - 8, top)) + 'px';
   const choices = actions.filter(Boolean);
   for (const b of $$('button', menu))
     b.onclick = (e) => {
@@ -340,7 +342,46 @@ document.addEventListener('pointerdown', (e) => {
   if (!menu.contains(e.target) && !menuTarget?.contains(e.target)) closeMenu();
 });
 window.addEventListener('resize', closeMenu);
-canvas.addEventListener('scroll', closeMenu);
+canvas.addEventListener('scroll', closeMenu, true);
+function cardContextMenu(e) {
+  if (dialog.open || !board || dragging || pan) return;
+  const target = e.target.closest('[data-act=card]');
+  if (!target) return;
+  const row = rows(board).find(({ c }) => c.id === target.dataset.id);
+  if (!row || row.c.archived) return;
+  e.preventDefault();
+  const { b, col, c } = row;
+  const actions = [
+    ['Pencil', guest() ? 'Karte öffnen' : 'Bearbeiten', () => (isSimple(b) ? listItemPanel : cardPanel)(row)],
+  ];
+  if (!guest()) {
+    const me = data.people[0].id;
+    const mine = c.who.includes(me);
+    const other = b.columns.find((k) => k.done !== col.done);
+    actions.push(
+      ['MoveRight', 'Verschieben …', () => moveCardPanel(row)],
+      ['Copy', 'Duplizieren', () => change('Karte dupliziert', () => {
+        const copy = structuredClone(c);
+        copy.id = uid();
+        copy.title = ('Kopie · ' + c.title).slice(0, 240).replace(/[\uD800-\uDBFF]$/, '');
+        copy.comments = [];
+        col.cards.splice(col.cards.indexOf(c) + 1, 0, copy);
+      })],
+      [mine ? 'User' : 'UserPlus', mine ? 'Meine Zuweisung entfernen' : 'Mir zuweisen',
+        () => change('Zuständigkeit geändert', () => {
+          c.who = mine ? c.who.filter((id) => id !== me) : [...c.who, me];
+        })],
+      other && [col.done ? 'Undo2' : 'CheckCircle2', col.done ? 'Wieder öffnen' : 'Als erledigt markieren',
+        () => change(col.done ? 'Karte wieder geöffnet' : 'Karte erledigt', () => moveCard(b, c, col, other))],
+      ['Archive', 'Archivieren', () => change('Karte archiviert', () => (c.archived = true)), 'archive-option'],
+    );
+  }
+  popup(target, actions, e.type === 'contextmenu' && e.button === 2 ? e : null);
+}
+canvas.addEventListener('contextmenu', cardContextMenu);
+canvas.addEventListener('keydown', (e) => {
+  if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) cardContextMenu(e);
+});
 $('#scrim').onclick = () => shell.classList.remove('show-nav');
 document.addEventListener('click', (e) => {
   const target = e.target.closest('[data-act]');

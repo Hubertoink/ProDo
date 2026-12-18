@@ -1,12 +1,12 @@
 # ProDo · ProjectDocumentation
 
-ProDo 1.5.0 für Windows und Linux. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
+ProDo 1.5.1 für Windows und Linux. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
 
 ## Start
 
 ProDo prüft beim Desktop-Start im Hintergrund das öffentliche GitHub-Release. **Einstellungen → Nach Updates suchen** prüft manuell. Ein Klick auf den Hinweis zeigt Änderungen und Installationsoptionen. **Später erinnern** blendet diese Version für 24 Stunden aus. Windows und AppImage laden nach Bestätigung das signierte Paket und starten neu. Unter Arch steuert pacman die Installation. Browser und Docker werden vom Betreiber aktualisiert.
 
-Für **Omarchy und Arch Linux** findest du im [Release](https://github.com/Hubertoink/ProDo/releases/tag/v1.5.0) das Paket für x86_64. Die [Linux-Anleitung](docs/Linux.md) erklärt Installation, Datenordner und MCP.
+Für **Omarchy und Arch Linux** findest du im [Release](https://github.com/Hubertoink/ProDo/releases/tag/v1.5.1) das Paket für x86_64. Die [Linux-Anleitung](docs/Linux.md) erklärt Installation, Datenordner und MCP.
 
 Lade im [aktuellen Release](https://github.com/Hubertoink/ProDo/releases/latest) das **Setup für Windows x64** herunter. Es installiert ProDo für dein Windows-Konto und legt eine Verknüpfung im Startmenü an. Falls WebView2 fehlt, benötigt das Setup zum Nachladen eine Internetverbindung. Bei der Deinstallation bleiben lokale Projekte erhalten.
 
@@ -15,6 +15,7 @@ Alternativ kannst du die Windows-ZIP entpacken und `ProDo.exe` mit installiertem
 * Über das Profil links unten wechselst du den Arbeitsbereich. Mit **Leeren Arbeitsbereich erstellen** beginnst du mit einem eigenen Projekt. Die bisherigen Boards bleiben erhalten.
 * Über das Plus bei **Projekte** legst du ein Projekt an. Wähle **Board erstellen** unter dem Projektnamen, um weitere Kanban-Boards oder To-do-Listen im selben Projekt anzulegen. Im Boardmenü findest du Vorlagen, Namen und Hintergrund.
 * **Kanban** bietet Board, Liste, Kalender und Dokumentation für dieselben Karten. Wenn die Spalten über den Bildschirmrand hinausreichen, ziehst du die freie Fläche mit gedrückter linker Maustaste nach links oder rechts. Eine Karte kannst du direkt in eine andere Spalte ziehen. Im Spaltenmenü legst du fest, welche Spalten als erledigt zählen.
+* Mit **Rechtsklick** oder **Umschalt + F10** auf einer Karte öffnest du die Schnellaktionen. Unter **Verschieben** wählst du ein Board im selben Projekt, die Spalte und die Position. **Zielboard öffnen** wechselt nach dem Verschieben dorthin. Die Karte behält ihre Kommentare, Anhänge und Abhängigkeiten. **Duplizieren** erstellt eine eigenständige Kopie ohne Kommentarverlauf.
 * **To-do-Liste** hat eigene Einträge. Gib eine Aufgabe ein und drücke **Enter**. Das Personensymbol rechts weist sie jemandem zu. Ein Klick auf den Titel öffnet Notiz, Termin und Zuständigkeiten. Abgehakte Aufgaben findest du unter **Erledigt**. Dort kannst du sie wieder öffnen oder über das Boardmenü gesammelt archivieren.
 * **N** öffnet eine neue Karte oder springt zur Schnelleingabe. **Strg K** öffnet die Suche. **Strg Z** macht die letzte lokale Aktion rückgängig, wenn kein Textfeld aktiv ist. Nach dem Abgleich eines neuen Teamstands entfällt diese Möglichkeit.
 * Öffne eine Karte, um Personen, Frist, Bild, Anhänge, Checkliste, Beschreibung, Kommentare und Ergebnis zu bearbeiten. Speichere über die Schaltfläche im Dialog. Bei ungespeicherten Änderungen fragt ProDo beim Schließen, Abbrechen, Archivieren und beim Klick außerhalb der Karte nach. **Weiter bearbeiten** behält alle Eingaben. **Verwerfen** verwirft die Änderungen. Dateien dürfen jeweils maximal 8 MiB groß sein. Für Anhänge gilt zusätzlich eine Grenze von etwa 15 MiB pro Karte.
@@ -51,6 +52,14 @@ Teamdaten bleiben für Offline-Arbeit auf dem Gerät. Der Browser und die Deskto
 * Alternativ können Desktop und Teamserver die Umgebungsvariablen `OPENAI_API_KEY`, `PEXAFY_API_KEY` und `PEXELS_API_KEY` nutzen. Das Standardmodell ist `gpt-6.3-astra` mit Medium, optional High. Das Modell ist konfigurierbar über `PRODO_MODEL`.
 * Öffne in einer Kanban-Karte **Titelbild suchen → Pexafy → API-Key eingeben**. Einen [Pexafy-Key erstellst du im Dashboard](https://pexafy.com/dashboard/api-keys/create). ProDo sendet den Suchtext an Pexafy und lädt Fotos im Querformat von Pexels. Bereits vorhandene Pexels-Schlüssel kannst du über **Pexels direkt** nutzen. Ein Klick auf ein Foto übernimmt es als Titelbild. **Speichern** sichert es mit Quellenangabe als WebP in der Karte.
 * **Einstellungen → MCP-Zugriff** zeigt die Anbindung externer Clients. Siehe [MCP-Anleitung](docs/MCP.md). Der Adapter ist schreibgeschützt.
+
+### Windows im Behördennetz
+
+Unter **Einstellungen → OpenAI & Bildersuche → Netzwerk und Proxy** verwendet ProDo standardmäßig die Proxy- und Zertifikatseinstellungen von Windows über WinHTTP. Das gilt auch für bereits gespeicherte API-Schlüssel. Wenn die IT einen festen HTTP-Proxy vorgibt, kannst du ihn als `http://proxy.example.org:8080` eintragen. Anmeldedaten gehören nicht in die Adresse. **Speichern** hinterlegt die Einstellung in der Windows-Anmeldeinformationsverwaltung. Die Webversion verwendet weiterhin den Teamserver.
+
+1. **Netzwerk testen** verwendet die gerade ausgewählte Einstellung und sendet weder Schlüssel noch Projektdaten. ProDo erwartet von `api.openai.com` und `api.pexafy.com` die jeweilige JSON-Antwort für einen fehlenden Schlüssel und lädt von `images.pexels.com` ein kleines Testbild.
+2. Unter **Gespeicherte Zugänge prüfen** liest ProDo mit dem gespeicherten OpenAI-Schlüssel die Modellliste. Die Pexafy-Prüfung sucht nach „Natur“ und lädt ein Foto. Sie kann Suchkontingent verbrauchen. Beide Prüfungen verwenden den gespeicherten Proxy.
+3. Bei HTTP 407 die Windows-Anmeldung und die Proxy-Freigabe mit der IT prüfen. Bei TLS-Fehlern die Zertifikatskette prüfen lassen. Die IT benötigt den betroffenen Host und die Fehlermeldung. Direkte Pexels-Suchen verwenden zusätzlich `api.pexels.com`.
 
 ## Betrieb und Grenzen
 

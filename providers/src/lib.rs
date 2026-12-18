@@ -2,9 +2,45 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use reqwest::{Client, Response};
 use serde_json::{json, Value};
 use std::time::Duration;
+#[cfg(windows)]
+mod winhttp;
+#[cfg(windows)]
+pub use winhttp::proxy_address;
 type Result<T> = std::result::Result<T, &'static str>;
 const NET: &str = "Dienst nicht erreichbar. Bitte Verbindung prüfen.";
 const FORMAT: &str = "Die Antwort des Dienstes ist ungültig.";
+const AUTH: &str =
+    "Proxy-Anmeldung erforderlich (HTTP 407). Windows-Anmeldung und Freigabe prüfen.";
+const FILTER: &str = "Unerwartete Antwort. Bitte Anmeldeseite oder Netzwerkfilter prüfen.";
+const BLOCKED: &str = "Zugriff verweigert (HTTP 403). Berechtigung und Netzwerkfreigabe prüfen.";
+
+async fn send(
+    request: reqwest::RequestBuilder,
+    proxy: Option<&str>,
+    seconds: u64,
+) -> Result<Response> {
+    let timeout = Duration::from_secs(seconds);
+    #[cfg(windows)]
+    let response = winhttp::send(
+        request
+            .build()
+            .map_err(|_| "Ungültige Anfrage oder API-Schlüssel.")?,
+        proxy,
+        timeout,
+    )
+    .await?;
+    #[cfg(not(windows))]
+    let response = {
+        let _ = proxy;
+        request.timeout(timeout).send().await.map_err(|_| NET)?
+    };
+    match response.status().as_u16() {
+        407 => Err(AUTH),
+        403 => Err(BLOCKED),
+        300..=399 => Err(FILTER),
+        _ => Ok(response),
+    }
+}
 pub fn env_name(service: &str) -> Option<&'static str> {
     match service {
         "openai" => Some("OPENAI_API_KEY"),
@@ -13,16 +49,23 @@ pub fn env_name(service: &str) -> Option<&'static str> {
         _ => None,
     }
 }
-async fn parse(reply: reqwest::Result<Response>) -> Result<Value> {
-    let reply = reply.map_err(|_| NET)?;
+async fn parse(reply: Response) -> Result<Value> {
     match reply.status().as_u16() {
         200..=299 => reply.json().await.map_err(|_| FORMAT),
-        401 | 403 => Err("API-Schlüssel oder Berechtigung prüfen."),
+        401 => Err("API-Schlüssel oder Berechtigung prüfen."),
         429 => Err("Anfragelimit oder Guthaben erschöpft."),
         _ => Err("Der Dienst konnte die Anfrage nicht ausführen. Modell und Eingabe prüfen."),
     }
 }
 pub async fn run(service: &str, key: &str, input: &Value) -> Result<Value> {
+    run_via(service, key, input, None).await
+}
+pub async fn run_via(
+    service: &str,
+    key: &str,
+    input: &Value,
+    proxy: Option<&str>,
+) -> Result<Value> {
     if key.trim().is_empty() {
         return Err("Bitte zuerst den API-Schlüssel hinterlegen.");
     }
@@ -32,8 +75,8 @@ pub async fn run(service: &str, key: &str, input: &Value) -> Result<Value> {
         .build()
         .map_err(|_| NET)?;
     match service {
-        "pexels" | "pexafy" => photos(&client, service, key, input).await,
-        "openai" => suggest(&client, key, input).await,
+        "pexels" | "pexafy" => photos(&client, service, key, input, proxy).await,
+        "openai" => stream_via(key, input, |_| {}, proxy).await,
         _ => Err("Unbekannter Dienst."),
     }
 }
@@ -142,7 +185,15 @@ fn preview(text: &str) -> Option<String> {
     }
     serde_json::from_str(&format!("{first}\"")).ok()
 }
-pub async fn stream(key: &str, input: &Value, mut emit: impl FnMut(String)) -> Result<Value> {
+pub async fn stream(key: &str, input: &Value, emit: impl FnMut(String)) -> Result<Value> {
+    stream_via(key, input, emit, None).await
+}
+pub async fn stream_via(
+    key: &str,
+    input: &Value,
+    mut emit: impl FnMut(String),
+    proxy: Option<&str>,
+) -> Result<Value> {
     if key.trim().is_empty() {
         return Err("API-Key fehlt.");
     }
@@ -156,15 +207,17 @@ pub async fn stream(key: &str, input: &Value, mut emit: impl FnMut(String)) -> R
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|_| NET)?;
-    let mut response = client
-        .post("https://api.openai.com/v1/responses")
-        .bearer_auth(key)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|_| NET)?;
+    let mut response = send(
+        client
+            .post("https://api.openai.com/v1/responses")
+            .bearer_auth(key)
+            .json(&body),
+        proxy,
+        240,
+    )
+    .await?;
     if !response.status().is_success() {
-        return parse(Ok(response)).await;
+        return parse(response).await;
     }
     let mut buf = Vec::new();
     let mut args = String::new();
@@ -213,10 +266,6 @@ pub async fn stream(key: &str, input: &Value, mut emit: impl FnMut(String)) -> R
     }
     Err(NET)
 }
-async fn suggest(_client: &Client, key: &str, input: &Value) -> Result<Value> {
-    stream(key, input, |_| {}).await
-}
-
 fn photo_request(client: &Client, service: &str, key: &str, q: &str) -> reqwest::RequestBuilder {
     if service == "pexafy" {
         client
@@ -274,21 +323,16 @@ fn photo_fields<'a>(service: &str, photo: &'a Value) -> Option<(&'a str, &'a str
     ))
 }
 
-async fn photo_data(client: &Client, src: &str) -> Option<String> {
+async fn photo_data(client: &Client, src: &str, proxy: Option<&str>) -> Result<String> {
     const LIMIT: usize = 4_000_000;
-    let mut res = client
-        .get(src)
-        .timeout(Duration::from_secs(10))
-        .send()
-        .await
-        .ok()?;
+    let mut res = send(client.get(src), proxy, 15).await?;
     if !res.status().is_success() || res.content_length().unwrap_or(0) > LIMIT as u64 {
-        return None;
+        return Err(FORMAT);
     }
     let mut bytes = Vec::new();
-    while let Some(part) = res.chunk().await.ok()? {
+    while let Some(part) = res.chunk().await.map_err(|_| NET)? {
         if bytes.len() + part.len() > LIMIT {
-            return None;
+            return Err(FORMAT);
         }
         bytes.extend_from_slice(&part);
     }
@@ -299,21 +343,27 @@ async fn photo_data(client: &Client, src: &str) -> Option<String> {
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         "webp"
     } else {
-        return None;
+        return Err(FILTER);
     };
-    Some(format!(
+    Ok(format!(
         "data:image/{mime};base64,{}",
         STANDARD.encode(bytes)
     ))
 }
 
-async fn photos(client: &Client, service: &str, key: &str, input: &Value) -> Result<Value> {
+async fn photos(
+    client: &Client,
+    service: &str,
+    key: &str,
+    input: &Value,
+    proxy: Option<&str>,
+) -> Result<Value> {
     let q = input["query"]
         .as_str()
         .map(str::trim)
         .filter(|s| !s.is_empty() && s.chars().count() <= 96)
         .ok_or("Bitte Suchbegriff eingeben.")?;
-    let result = parse(photo_request(client, service, key, q).send().await).await?;
+    let result = parse(send(photo_request(client, service, key, q), proxy, 60).await?).await?;
     let rows = result[if service == "pexafy" {
         "data"
     } else {
@@ -322,18 +372,102 @@ async fn photos(client: &Client, service: &str, key: &str, input: &Value) -> Res
     .as_array()
     .ok_or(FORMAT)?;
     let mut list = vec![];
+    let mut problem = "Die Fotos konnten nicht geladen werden. Bitte erneut versuchen.";
     for photo in rows.iter().take(6) {
         let Some((src, by, url)) = photo_fields(service, photo) else {
             continue;
         };
-        if let Some(image) = photo_data(client, src).await {
-            list.push(json!({"by":by,"url":url,"image":image}));
+        match photo_data(client, src, proxy).await {
+            Ok(image) => list.push(json!({"by":by,"url":url,"image":image})),
+            Err(message) => {
+                problem = message;
+                if matches!(message, AUTH | BLOCKED | FILTER) {
+                    break;
+                }
+            }
         }
     }
     if !rows.is_empty() && list.is_empty() {
-        return Err("Die Fotos konnten nicht geladen werden. Bitte erneut versuchen.");
+        return Err(problem);
     }
     Ok(json!(list))
+}
+/// User-initiated test of a saved credential. Never send a prompt or board.
+#[cfg(windows)]
+pub async fn test_access(service: &str, key: &str, proxy: Option<&str>) -> Result<()> {
+    let client = Client::new();
+    match service {
+        "openai" => {
+            let request = client
+                .get("https://api.openai.com/v1/models")
+                .bearer_auth(key);
+            let result = parse(send(request, proxy, 20).await?).await?;
+            let model = model();
+            if result["data"]
+                .as_array()
+                .ok_or(FORMAT)?
+                .iter()
+                .any(|m| m["id"] == model)
+            {
+                Ok(())
+            } else {
+                Err("Schlüssel akzeptiert. Das eingestellte Modell fehlt in der Modellliste.")
+            }
+        }
+        "pexafy" => {
+            let request = photo_request(&client, service, key, "Natur");
+            let result = parse(send(request, proxy, 20).await?).await?;
+            let src = result["data"]
+                .as_array()
+                .ok_or(FORMAT)?
+                .iter()
+                .find_map(|p| photo_fields(service, p))
+                .ok_or("Keine passenden Pexels-Fotos in der Testsuche.")?
+                .0;
+            photo_data(&client, src, proxy).await.map(|_| ())
+        }
+        _ => Err("Unbekannter Dienst."),
+    }
+}
+
+/// Fixed public requests only. No workspace data, user input or API credentials.
+#[cfg(windows)]
+pub async fn network_test(service: &str, proxy: &str) -> Result<()> {
+    let client = Client::new();
+    let work = async {
+        let url = match service {
+            "openai" => "https://api.openai.com/v1/models",
+            "pexafy" => concat!(
+                "https://api.pexafy.com/api/v1/search/photos",
+                "?q=test&source=Pexels&orientation=landscape&per_page=6"
+            ),
+            "images" => {
+                let src = "https://images.pexels.com/photos/414171/pexels-photo-414171.jpeg?w=40";
+                return photo_data(&client, src, Some(proxy)).await.map(|_| ());
+            }
+            _ => return Err("Unbekannter Dienst."),
+        };
+        let mut reply = send(client.get(url), Some(proxy), 20).await?;
+        if reply.status() != 401 {
+            return Err(FILTER);
+        }
+        let mut bytes = Vec::new();
+        while let Some(part) = reply.chunk().await.map_err(|_| NET)? {
+            if bytes.len() + part.len() > 65536 {
+                return Err(FILTER);
+            }
+            bytes.extend_from_slice(&part);
+        }
+        let error: Value = serde_json::from_slice(&bytes).map_err(|_| FILTER)?;
+        match service {
+            "openai" if error["error"]["type"] == "invalid_request_error" => Ok(()),
+            "pexafy" if error["error"]["code"] == "UNAUTHORIZED" => Ok(()),
+            _ => Err(FILTER),
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), work)
+        .await
+        .map_err(|_| "Zeitüberschreitung. Netzwerk und Proxy prüfen.")?
 }
 #[cfg(test)]
 mod tests {

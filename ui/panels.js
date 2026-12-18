@@ -224,6 +224,55 @@ function protectCard(form, draft, card, archiveAction = 'archive-card') {
       else commit('Karte archiviert', () => (card.archived = true));
     };
 }
+function moveCardPanel({ b, col, c }) {
+  const project = projectFor(b);
+  const form = panel(
+    'Karte verschieben',
+    `<div class="inset"><h3>${esc(c.title)}</h3><p>${esc(project.name)} · ${esc(b.name)} · ${esc(col.name)}</p></div>
+     ${field('Zielboard', select('boardId', project.boards.map((x) => [x.id, x.name]), b.id))}
+     ${field('Zielspalte', select('col', []))}
+     ${field('Position', select('position', [['bottom', 'Ganz unten'], ['top', 'Ganz oben']]))}
+     <label class="tick" hidden><input type="checkbox" name="follow">Zielboard öffnen</label>`,
+    'Verschieben',
+    (fd) => {
+      const target = project.boards.find((x) => x.id === fd.get('boardId'));
+      const dest = target?.columns.find((k) => k.id === fd.get('col'));
+      if (!dest || !projectFor(b) || !col.cards.includes(c)) {
+        feedback(form, 'Karte oder Ziel hat sich geändert. Bitte neu öffnen.');
+        return;
+      }
+      const waiting = dest.done && !col.done && blockers(c)[0];
+      if (waiting) {
+        const condition = c.dependencyConditions?.[waiting.c.id];
+        feedback(form, condition
+          ? 'Wartet auf ' + waiting.c.title + ' · ' + conditionText(project, condition)
+          : 'Zuerst erledigen · ' + waiting.c.title);
+        return;
+      }
+      const first = fd.get('position') === 'top' ? dest.cards[0] : null;
+      const moved = commit('Karte verschoben · ' + target.name + ' · ' + dest.name,
+        () => moveCard(target, c, col, dest, first));
+      if (moved && target !== b && fd.has('follow')) {
+        selectBoard(target);
+        $$('.task, .simple-title', canvas).find((el) => el.dataset.id === c.id)
+          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    },
+  );
+  const chooser = $('[name=boardId]', form);
+  const columns = $('[name=col]', form);
+  const follow = $('[name=follow]', form);
+  chooser.onchange = () => {
+    const target = boardForCard(form, b);
+    const preferred = target === b ? col :
+      target.columns.find((k) => k.done === col.done && k.name === col.name) ||
+      target.columns.find((k) => k.done === col.done) || target.columns[0];
+    columns.innerHTML = target.columns.map((k) => option(k.id, k.name, preferred.id)).join('');
+    follow.closest('label').hidden = target === b;
+  };
+  chooser.onchange();
+  chooser.focus();
+}
 function cardPanel({ b, col, c }) {
   const draft = c ? structuredClone(c) : card('');
   const people = data.people
@@ -525,7 +574,7 @@ function settingsPanel() {
     ${btn('team', 'Users', 'Team verwalten', 'option')}
     </div>
     <div>${btn('template', 'Layers', 'Board aus Vorlage', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
-    <div class="inset"><h3>ProDo 1.5.0</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
+    <div class="inset"><h3>ProDo 1.5.1</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
     ${invoke ? btn('update', 'RefreshCw', 'Nach Updates suchen', 'option') : ''}
     <div class="line"><span class="row-title">Neue Karte</span><kbd>N</kbd></div>
     <div class="line"><span class="row-title">Suche</span><kbd>Strg K</kbd></div>

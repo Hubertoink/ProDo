@@ -27,6 +27,62 @@ async function screenshot(p, name) {
   await p.waitForTimeout(300);
   await p.screenshot({ path: 'target/' + name + '.png' });
 }
+test('Windows-Proxy, schlüsselfreier Test und gespeicherter API-Zugang', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.addInitScript(() => {
+    let proxy = '';
+    window.checks = [];
+    window.__TAURI__ = { core: { invoke: async (method, args) => {
+      if (method === 'read_workspace') return {revision:0, data:null};
+      if (method === 'write_workspace') return 1;
+      if (method === 'check_update') return { platform:'windows',release:null };
+      if (method === 'provider_proxy') return proxy;
+      if (method === 'has_key') return true;
+      if (method === 'save_provider_proxy') proxy = args.proxy;
+      if (method === 'test_provider_network') {
+        window.checks.push(args);
+        if (args.service === 'pexafy') throw 'Proxy-Anmeldung erforderlich (HTTP 407)';
+      }
+      if (method === 'test_provider_access') window.checks.push(args);
+      if (method === 'set_key') throw 'Unerwartete Schlüsseländerung';
+    }}};
+  });
+  await p.goto(local);
+  const open = async () => {
+    await act(p,'settings');
+    await act(p,'keys');
+    await p.locator('.provider-network').waitFor();
+  };
+  await open();
+  const mode = p.getByLabel('Proxy für KI und Bilder');
+  const address = p.getByLabel('HTTP-Proxy');
+  assert.equal(await address.isVisible(), false);
+  await mode.selectOption('manual');
+  const proxy = 'http://proxy.example.org:8080';
+  await address.fill(proxy);
+  await fill(p,'openai','private-test-value');
+  await p.getByText('Netzwerk testen',{exact:true}).click();
+  await p.locator('.provider-network .danger').waitFor();
+  assert.equal(await p.locator('.provider-network .reachable').count(),2);
+  assert.match(await p.locator('.provider-network .danger').innerText(),/407/);
+  assert.deepEqual(await p.evaluate(()=>window.checks),['openai','pexafy','images'].map(service=>({service,proxy})));
+  await fill(p,'openai','');
+  await screenshot(p,'windows-proxy');
+  await submit(p);
+  await open();
+  assert.equal(await address.inputValue(), proxy);
+  await p.locator('.provider-network summary').click();
+  await p.locator('[data-service=pexafy]').click();
+  await p.getByText('Pexafy-Suche und Bilddownload erfolgreich.').waitFor();
+  assert.deepEqual(await p.evaluate(()=>window.checks.at(-1)),{service:'pexafy'});
+  await mode.selectOption('system');
+  await submit(p);
+  await open();
+  assert.equal(await mode.inputValue(),'system');
+  assert.equal(await address.isVisible(),false);
+});
 test('Desktop-Updates, Erinnerungen, Signaturfehler und pacman', async (t) => {
   const b = await chromium.launch();
   t.after(() => b.close());
@@ -970,6 +1026,78 @@ test('Verlauf trennt Arbeitsbereiche und wechselt zum Board des Gesprächs', asy
   await act(p, 'assist');
   await p.getByText('Nur im ersten Arbeitsbereich').waitFor();
   assert.equal(await p.locator('.history-open').count(), 2);
+  assert.deepEqual(errors, []);
+});
+test('Kartenmenü · Rechtsklick, Tastatur, Boardwechsel, Rückgängig und Gastzugriff', async (t) => {
+  const p = await simulatedDesktop(t);
+  const source = p.locator('.task').filter({ hasText: 'Bildauswahl für die Startseite' });
+  const original = await p.evaluate(() => board.columns[0].cards[0]);
+  const menu = p.locator('#menu');
+  const choose = (name) => menu.getByRole('button', { name, exact: true }).click();
+  await source.locator('img.cover').click({ button: 'right' });
+  await menu.waitFor();
+  await screenshot(p, 'card-menu');
+  await p.keyboard.press('Escape');
+  assert.equal(await menu.isVisible(), false);
+  await source.press('Shift+F10');
+  await choose('Duplizieren');
+  const copy = p.locator('.task').filter({ hasText: 'Kopie · Bildauswahl' });
+  await copy.waitFor();
+  assert.notEqual(await copy.getAttribute('data-id'), original.id);
+  await act(p, 'undo');
+  await source.click({ button: 'right' });
+  await choose('Verschieben …');
+  const boards = p.locator('dialog [name=boardId]');
+  assert.deepEqual(await boards.locator('option').allTextContents(),
+    ['Website Relaunch', 'Brand Design', 'Redaktionsplan']);
+  await boards.selectOption({ label: 'Brand Design' });
+  await p.selectOption('dialog [name=col]', { label: 'In Arbeit' });
+  await p.selectOption('dialog [name=position]', 'top');
+  await p.check('dialog [name=follow]');
+  await screenshot(p, 'card-move');
+  await submit(p);
+  assert.equal(await p.evaluate(() => board.name), 'Brand Design');
+  assert.deepEqual(await p.evaluate(() => board.columns[1].cards[0]), original);
+  await act(p, 'undo');
+  assert.equal(await p.evaluate(() => board.name), 'Website Relaunch');
+  assert.deepEqual(await p.evaluate(() => board.columns[0].cards[0]), original);
+  await source.click({ button: 'right' });
+  await choose('Archivieren');
+  assert.equal(await source.count(), 0);
+  await act(p, 'undo');
+  await p.evaluate(() => { team = { me: { role: 'guest' } }; });
+  await source.click({ button: 'right' });
+  assert.deepEqual(await menu.locator('button').allTextContents(), ['Karte öffnen']);
+  assert.deepEqual(errors, []);
+});
+test('Kartenmenü · Blockierte Karte in eine To-do-Liste verschieben', async (t) => {
+  const p = await simulatedDesktop(t);
+  const title = 'SEO-Titel und Beschreibungen';
+  await p.evaluate(() => {
+    projectFor(board).boards.push(newBoard('Abstimmung', 2, 'todo'));
+    board.columns[0].cards[1].depends = [board.columns[0].cards[0].id];
+    render();
+  });
+  const card = p.locator('.task').filter({ hasText: title });
+  const choose = (name) => p.locator('#menu').getByRole('button', { name, exact: true }).click();
+  await card.click({ button: 'right' });
+  await choose('Mir zuweisen');
+  assert.ok(await p.evaluate(() => board.columns[0].cards[1].who.includes(data.people[0].id)));
+  await card.click({ button: 'right' });
+  await choose('Verschieben …');
+  await p.selectOption('dialog [name=boardId]', { label: 'Abstimmung' });
+  await p.selectOption('dialog [name=col]', { label: 'Erledigt' });
+  await submit(p);
+  await p.locator('.form-feedback').filter({ hasText: 'Zuerst erledigen' }).waitFor();
+  await p.selectOption('dialog [name=col]', { label: 'Offen' });
+  await p.check('dialog [name=follow]');
+  await submit(p);
+  await p.reload();
+  const moved = p.locator('.simple-title').filter({ hasText: title });
+  await moved.locator('.waiting').waitFor();
+  await moved.click({ button: 'right' });
+  await choose('Meine Zuweisung entfernen');
+  assert.ok(await p.evaluate(() => !board.columns[0].cards[0].who.includes(data.people[0].id)));
   assert.deepEqual(errors, []);
 });
 test('Abhängigkeiten · Karte direkt wählen, Abbrechen, Bedingung, Verschieben und Zyklenschutz', async (t) => {

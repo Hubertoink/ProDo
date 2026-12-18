@@ -4,12 +4,16 @@
 
 ## Änderungen
 
-- ProDo prüft beim Start im Hintergrund, ob eine neue Version verfügbar ist. Unter Einstellungen kannst du jederzeit selbst nach Updates suchen.
-- Die Seitenleiste zeigt verfügbare Updates. Im Dialog findest du die Änderungen, den Downloadfortschritt und eine Erinnerung für den nächsten Tag.
-- Windows und AppImage prüfen vor der Installation die Signatur und die Versionsnummer. Nach dem Update startet ProDo neu.
-- Unter Omarchy und Arch Linux kannst du ProDo jetzt über ein signiertes pacman-Repository aktualisieren.
+- Mit Rechtsklick oder Umschalt + F10 kannst du Karten bearbeiten, duplizieren, dir zuweisen, abhaken, wieder öffnen oder archivieren.
+- Unter „Verschieben“ wählst du ein Board im selben Projekt, die Spalte und die Position. Kommentare, Anhänge und Abhängigkeiten bleiben erhalten. Auf Wunsch öffnet ProDo das Zielboard.
+- OpenAI, Pexafy und Pexels nutzen in der Windows-App die Proxy- und Zertifikatseinstellungen von Windows. Bei Bedarf kannst du einen festen HTTP-Proxy hinterlegen.
+- Unter Einstellungen → OpenAI & Bildersuche kannst du das Netzwerk ohne API-Schlüssel und Projektdaten testen. Gespeicherte Zugänge prüfst du separat über die Modellliste oder eine Bildsuche.
 
-## Einmaliger Wechsel von 1.4
+## Update von 1.5.0
+
+Unter Windows und im AppImage öffne **Einstellungen → Nach Updates suchen**. Schließe vor der Installation den MCP-Adapter. Auf Omarchy und Arch Linux mit aktiviertem ProDo-Repository genügt `sudo pacman -Syu`.
+
+## Erstinstallation oder Wechsel von 1.4
 
 Die Update-Funktion ist ab 1.5 enthalten. Schließe ProDo und den MCP-Adapter vor der ersten manuellen Installation. Sichere deine lokalen Daten. Tauri-Signaturen dienen der Update-Prüfung. Das Windows-Setup hat keine Authenticode-Signatur.
 

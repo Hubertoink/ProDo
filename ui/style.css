@@ -1075,9 +1075,16 @@ dialog,
   position: fixed;
   z-index: 10;
   min-width: 212px;
+  width: max-content;
+  max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px);
   overflow: auto;
   animation: open 0.15s var(--ease);
+}
+#menu .archive-option {
+  border-top: 1px solid #eceaf3;
+  margin-top: 4px;
+  color: #9c3c4b;
 }
 .option {
   padding: 10px;
@@ -1544,6 +1551,30 @@ input[type='radio'] {
 }
 .inset .tick {
   padding: 9px 0;
+}
+.provider-network {
+  display: grid;
+  gap: 10px;
+}
+.provider-network h3 {
+  margin: 0;
+}
+.provider-network details > * + * {
+  margin-top: 9px;
+}
+.provider-network summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.provider-network [role=status]:empty {
+  display: none;
+}
+.provider-network .reachable {
+  color: #17684d;
+}
+.provider-network .danger {
+  color: #ae304a;
 }
 .inset code {
   display: block;

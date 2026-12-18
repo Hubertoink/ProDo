@@ -250,6 +250,109 @@ async function browserPhotoAccess(target) {
   }
 }
 
+async function providerNetwork(form) {
+  const saved = await invoke('provider_proxy');
+  if (typeof saved !== 'string' || !form.isConnected) return;
+  const box = document.createElement('section');
+  box.className = 'inset provider-network';
+  box.innerHTML = `<h3>Netzwerk und Proxy</h3>
+    <select aria-label="Proxy für KI und Bilder">
+      <option value="system">Windows-Einstellungen verwenden</option>
+      <option value="manual">Firmenproxy manuell eintragen</option>
+    </select>
+    <input aria-label="HTTP-Proxy" placeholder="http://proxy.example.org:8080" autocomplete="off" spellcheck="false" maxlength="267">
+    <p class="hint">Der Test prüft OpenAI, Pexafy und den Bilddownload ohne API-Schlüssel oder Projektdaten.</p>
+    <button class="plain" type="button">Netzwerk testen</button>
+    <div role="status" aria-live="polite"></div>
+    <details>
+      <summary>Gespeicherte Zugänge prüfen</summary>
+      <p>OpenAI ruft die Modellliste ab. Pexafy sucht nach „Natur“ und lädt ein Foto. Die Suche kann Kontingent verbrauchen.</p>
+      <div class="line"><button class="plain" type="button" data-service="openai">OpenAI prüfen</button>
+      <button class="plain" type="button" data-service="pexafy">Pexafy prüfen</button></div>
+      <p aria-live="polite"></p>
+    </details>`;
+  const mode = $('select', box), address = $('input', box);
+  const test = $('button', box), report = $('[role=status]', box);
+  mode.value = saved ? 'manual' : 'system';
+  address.value = saved;
+  function reset() {
+    address.hidden = mode.value === 'system';
+    address.disabled = address.hidden;
+    address.required = !address.hidden;
+    report.replaceChildren();
+    $('details [aria-live]', box).textContent = '';
+  }
+  reset();
+  mode.onchange = address.oninput = reset;
+  function value() {
+    if (mode.value === 'system') return '';
+    if (!address.value.trim()) throw Error('Bitte die HTTP-Proxy-Adresse der IT eingeben.');
+    return address.value.trim();
+  }
+  for (const button of $$('details button', box)) {
+    button.onclick = async () => {
+      const service = button.dataset.service;
+      const status = $('details [aria-live]', box);
+      if (mode.value !== (saved ? 'manual' : 'system') || address.value.trim() !== saved ||
+          $('[name=' + service + ']', form).value) {
+        status.textContent = 'Bitte Änderungen vor der Zugangsprüfung speichern.';
+        return;
+      }
+      const buttons = $$('details button', box);
+      buttons.forEach((b) => (b.disabled = true));
+      status.textContent = 'Zugang wird geprüft …';
+      try {
+        await invoke('test_provider_access', { service });
+        status.textContent = service === 'openai'
+          ? 'OpenAI hat das eingestellte Modell aufgelistet.'
+          : 'Pexafy-Suche und Bilddownload erfolgreich.';
+      } catch (err) {
+        status.textContent = String(err?.message || err);
+      } finally {
+        buttons.forEach((b) => (b.disabled = false));
+      }
+    };
+  }
+  test.onclick = async () => {
+    let proxy;
+    try {
+      proxy = value();
+    } catch (err) {
+      report.textContent = err.message;
+      return;
+    }
+    report.replaceChildren();
+    test.disabled = mode.disabled = address.disabled = true;
+    test.textContent = 'Verbindung wird geprüft …';
+    const targets = [
+      ['openai', 'api.openai.com'],
+      ['pexafy', 'api.pexafy.com'],
+      ['images', 'images.pexels.com'],
+    ];
+    await Promise.all(targets.map(async ([service, host]) => {
+      const row = document.createElement('p');
+      row.textContent = host + ' · Prüfe …';
+      report.append(row);
+      try {
+        await invoke('test_provider_network', { service, proxy });
+        row.textContent = host + ' · Erreichbar';
+        row.className = 'reachable';
+      } catch (err) {
+        row.textContent = host + ' · ' + String(err?.message || err);
+        row.className = 'danger';
+      }
+    }));
+    test.disabled = mode.disabled = false;
+    address.disabled = address.hidden;
+    test.textContent = 'Erneut testen';
+    report.scrollIntoView({ block: 'nearest' });
+  };
+  $('.panel-body', form).append(box);
+  return async () => {
+    const proxy = value();
+    if (proxy !== saved) await invoke('save_provider_proxy', { proxy });
+  };
+}
 async function keyPanel() {
   if (inDemo) return demoOptions();
   if (!invoke) {
@@ -283,11 +386,16 @@ async function keyPanel() {
     'Speichern',
     (fd, f) =>
       submitting(f, async () => {
+        const saveNetwork = await network;
+        if (saveNetwork) await saveNetwork();
         for (const [service, value] of fd) if (value.trim()) await invoke('set_key', { service, value });
         dialog.close();
         notify('API-Zugang gespeichert');
       }),
   );
+  const network = providerNetwork(form).catch((err) => {
+    if (form.isConnected) feedback(form, err);
+  });
   for (const service of ['openai', 'pexafy', 'pexels']) {
     if (await invoke('has_key', { service })) {
       const target = $('[name=' + service + ']', form);
