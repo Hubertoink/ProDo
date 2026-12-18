@@ -1,0 +1,69 @@
+name: Teamserver und Container
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMPOSE_PROJECT_NAME: prodo-ci
+      PRODO_TEST_URL: http://127.0.0.1:4781
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Weboberfläche bauen
+        run: |
+          npm ci
+          npm run build
+          npx playwright-core install --with-deps chromium
+      - name: Einmalige Testzugänge erzeugen
+        run: |
+          for name in POSTGRES_PASSWORD PRODO_SETUP_TOKEN PRODO_TEST_PASSWORD; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Images bauen und Datenbank starten
+        run: |
+          docker compose build
+          docker compose up -d --wait --no-build
+          curl --retry 20 --retry-delay 3 --retry-all-errors --fail --silent --show-error "$PRODO_TEST_URL/health"
+      - name: Teamzugang, Rollen, Anhänge, Workflows und Browser prüfen
+        run: |
+          mkdir -p target
+          node --test tests/team.test.cjs
+          node --test tests/app.test.cjs
+          docker compose exec -T backup sh -ec 'tar tzf /backups/day-*.tar.gz | grep -Fx tmp/prodo.dump'
+      - name: Geprüfte Images mit Commit-ID veröffentlichen
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for service in app backup; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}"
+            if [ "$service" = backup ]; then image="$image-backup"; fi
+            ref="$image:$GITHUB_SHA"
+            docker tag "$(docker compose images -q "$service")" "$ref"
+            docker push "$ref"
+            echo "- $ref" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Testsystem entfernen
+        if: always()
+        run: docker compose down --volumes

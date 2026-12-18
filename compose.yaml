@@ -1,0 +1,54 @@
+services:
+  app:
+    build: .
+    image: prodo-app:1.2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PRODO_PORT:-4781}:8080"
+    environment:
+      DATABASE_URL: postgresql://prodo:${POSTGRES_PASSWORD:?}@database:5432/prodo
+      PRODO_SETUP_TOKEN: ${PRODO_SETUP_TOKEN:?}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PEXELS_API_KEY: ${PEXELS_API_KEY:-}
+      PEXAFY_API_KEY: ${PEXAFY_API_KEY:-}
+      PRODO_MODEL: ${PRODO_MODEL:-gpt-6.3-astra}
+    volumes:
+      - files:/data/files
+    depends_on:
+      database:
+        condition: service_healthy
+  backup:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.backup
+    image: prodo-backup:0.5
+    restart: unless-stopped
+    environment:
+      PGHOST: database
+      PGDATABASE: prodo
+      PGUSER: prodo
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    depends_on:
+      app:
+        condition: service_started
+    volumes:
+      - backups:/backups
+      - files:/data/files:ro
+  database:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: prodo
+      POSTGRES_USER: prodo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U prodo -d prodo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - postgres:/var/lib/postgresql/data
+volumes:
+  files:
+  postgres:
+  backups:

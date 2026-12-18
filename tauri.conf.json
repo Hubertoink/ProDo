@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ProDo",
+  "version": "1.2.1",
+  "identifier": "studio.prodo.preview",
+  "build": { "frontendDist": "./ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "title": "ProDo",
+      "width": 1460, "height": 940,
+      "minWidth": 740, "minHeight": 530,
+      "center": true,
+      "dragDropEnabled": false
+    }],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https: wss: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; img-src 'self' asset: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": { "active": false, "icon": ["ui/assets/prodo.ico"] }
+}

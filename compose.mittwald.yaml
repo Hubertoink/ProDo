@@ -1,0 +1,45 @@
+services:
+  app:
+    image: ${PRODO_IMAGE}
+    entrypoint: ["/usr/local/bin/prodo-start"]
+    environment:
+      PRODO_BIND: 0.0.0.0:8080
+      PRODO_FILES: /data/files
+      DATABASE_URL: postgresql://prodo:${POSTGRES_PASSWORD}@prodo-db:5432/prodo
+      PRODO_SETUP_TOKEN: ${PRODO_SETUP_TOKEN}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PEXELS_API_KEY: ${PEXELS_API_KEY:-}
+      PEXAFY_API_KEY: ${PEXAFY_API_KEY:-}
+      PRODO_MODEL: ${PRODO_MODEL:-gpt-6.3-astra}
+    ports:
+      - "8080:8080/tcp"
+    volumes:
+      - files:/data/files
+  prodo-db:
+    image: postgres:17-alpine
+    entrypoint: ["docker-entrypoint.sh"]
+    command: ["postgres"]
+    environment:
+      POSTGRES_DB: prodo
+      PGDATA: /var/lib/postgresql/data/pgdata
+      POSTGRES_USER: prodo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432/tcp"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+  backup:
+    image: ${PRODO_BACKUP_IMAGE}
+    entrypoint: ["/usr/local/bin/backup"]
+    environment:
+      PGHOST: prodo-db
+      PGUSER: prodo
+      PGDATABASE: prodo
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - backups:/backups
+      - files:/data/files:ro
+volumes:
+  files:
+  postgres:
+  backups:

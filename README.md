@@ -1,0 +1,71 @@
+# ProDo · ProjectDocumentation
+
+ProDo 1.2.1 für Windows und kleine Teams. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
+
+## Start
+
+Entpacke das Windows-Paket und starte `ProDo.exe`. Das Paket findest du unter [GitHub Actions → Windows und MCP](https://github.com/Hubertoink/ProDo/actions/workflows/windows.yml) als Artefakt eines erfolgreichen Builds. Die Windows-Ausgabe braucht WebView2. Der Quellcode enthält keine Zugangsdaten.
+
+* Über das Profil links unten wechselst du den Arbeitsbereich. Mit **Leeren Arbeitsbereich erstellen** beginnst du mit einem eigenen Projekt. Die bisherigen Boards bleiben erhalten.
+* Über das Plus bei **Projekte** legst du ein Projekt an. Wähle **Board erstellen** unter dem Projektnamen, um weitere Kanban-Boards oder To-do-Listen im selben Projekt anzulegen. Im Boardmenü findest du Vorlagen, Namen und Hintergrund.
+* **Kanban** bietet Board, Liste, Kalender und Dokumentation für dieselben Karten. Wenn die Spalten über den Bildschirmrand hinausreichen, ziehst du die freie Fläche mit gedrückter linker Maustaste nach links oder rechts. Eine Karte kannst du direkt in eine andere Spalte ziehen. Im Spaltenmenü legst du fest, welche Spalten als erledigt zählen.
+* **To-do-Liste** hat eigene Einträge. Gib eine Aufgabe ein und drücke **Enter**. Das Personensymbol rechts weist sie jemandem zu. Ein Klick auf den Titel öffnet Notiz, Termin und Zuständigkeiten. Abgehakte Aufgaben findest du unter **Erledigt**. Dort kannst du sie wieder öffnen oder über das Boardmenü gesammelt archivieren.
+* **N** öffnet eine neue Karte oder springt zur Schnelleingabe. **Strg K** öffnet die Suche. **Strg Z** macht die letzte lokale Aktion rückgängig, wenn kein Textfeld aktiv ist. Nach dem Abgleich eines neuen Teamstands entfällt diese Möglichkeit.
+* Öffne eine Karte, um Personen, Frist, Bild, Anhänge, Checkliste, Beschreibung, Kommentare und Ergebnis zu bearbeiten. Speichere über die Schaltfläche im Dialog. Bei ungespeicherten Änderungen fragt ProDo beim Schließen, Abbrechen, Archivieren und beim Klick außerhalb der Karte nach. **Weiter bearbeiten** behält alle Eingaben. **Verwerfen** verwirft die Änderungen. Dateien dürfen jeweils maximal 8 MiB groß sein. Für Anhänge gilt zusätzlich eine Grenze von etwa 15 MiB pro Karte.
+* **Übersicht** bündelt heutige Aufgaben, Fortschritt, offene Fristen und Blockaden. Wähle das Projekt für seine Boards und den Projektcheck. Öffne eine Karte oder ein To-do und wähle **Abhängigkeit hinzufügen**. Klicke im Board auf die Voraussetzung und lege fest, ob die Aufgabe erledigt sein oder auf einem bestimmten Board oder in einer bestimmten Spalte liegen muss. Mit **Als Abhängigkeit festlegen** kehrst du zum Entwurf zurück. Speichere die Karte, um die Verknüpfung zu übernehmen. [Anleitung zu Abhängigkeiten](docs/Projektarbeit.md#abhängigkeiten)
+* Wähle über das Projektmenü **Als Vorlage speichern**. Über das Plus neben **Projekte** lässt sich daraus ein neues Projekt erstellen. Die Vorlage bleibt im Ausgangsprojekt und ist bei Teamprojekten für dessen berechtigte Mitglieder sichtbar. Sie enthält die Aufgabenstruktur, Zuordnungen und Beschreibungen. Kommentare, archivierte Karten, Bilder, Dateien, Termine und Ergebnisse entfallen. Checklisten werden zurückgesetzt. Die ursprüngliche Spalte bleibt erhalten.
+* **Workflows** können mehrere Aktionen ausführen. Regeln reagieren auf Kartenänderungen. Weitere Auslöser sind Schaltflächen, Fristen und Zeitpläne. Lies die [Anleitung zu Workflows und Assistent](docs/Projektarbeit.md).
+* **Dokumentation** zeigt erledigte Karten mit Ergebnis, einschließlich archivierter Karten. Der Markdown-Export speichert den Text. Wähle im Druckdialog ein PDF-Ziel für die PDF-Ausgabe.
+* **Kalender** zeigt Karten mit Frist im gewählten Monat. Beim Anklicken öffnet sich die Karte.
+
+## Team
+
+Der lokale Docker-Stack ist unter [http://127.0.0.1:4781](http://127.0.0.1:4781) erreichbar, solange Docker läuft. Für einen anderen Rechner ist eine eigene HTTPS-Adresse erforderlich.
+
+1. Öffne in der App **Profil → Einladung oder Einrichtungscode verwenden**. Im Browser befindet sich derselbe Eintrag unter der Anmeldung.
+2. Verwende einmalig den Wert hinter `PRODO_SETUP_TOKEN=` aus der lokalen `.env`. Lege Namen, Benutzername und ein eigenes Passwort fest. Der erste Zugang erhält die Adminrolle.
+3. Über **Team → Person einladen** kannst du eine Rolle und ein Projekt auswählen. Teile den einmaligen Code und die Serveradresse vertraulich mit der eingeladenen Person. Codes gelten sieben Tage.
+4. Zum Übernehmen eines lokalen Projekts nutze im Team unter **Profil** die Funktion **Lokales Projekt ins Team kopieren**. Die Kopie enthält Karten, Kommentare und Anhänge. Lokale Zuweisungen und personenbezogene Regeln entfallen. Anschließend entwickeln sich lokale und gemeinsame Kopie unabhängig voneinander.
+
+Adminzugänge verwalten Rollen und Zugänge. Mitglieder bearbeiten freigegebene Projekte. Gäste können lesen und Dateien herunterladen. Profilnamen sind für die Teamzuordnung im ganzen Team sichtbar.
+
+Teamdaten bleiben für Offline-Arbeit auf dem Gerät. Der Browser und die Desktop-App haben getrennte Speicher. Nach dem Neustart kann über das Profil eine neue Anmeldung nötig sein. Bei Konflikten zwischen zwei Versionen derselben Karte wählst du die gewünschte Fassung. Über **Profil → Abmelden und Teamkopie entfernen** entfernst du den aktiven lokalen Teamstand nach erfolgreicher Synchronisation.
+
+## Assistent, Bildersuche und MCP
+
+* **Assistent** öffnet den Chat. Wähle ein Beispiel oder schreib einen Auftrag. **Enter** sendet, **Umschalt + Enter** fügt einen Zeilenumbruch ein. Für die Verarbeitung durch OpenAI können Kosten entstehen. Die lokale Prüfung und Sortierung kommt ohne KI aus.
+* **Verlauf** blendet links deine Chats ein. **Neuer Chat** startet ein separates Gespräch. Nachrichten, Eingaben und offene Entwürfe bleiben lokal auf diesem Gerät. Bei einer laufenden Anfrage kannst du den Assistenten schließen und später wieder öffnen. Die Ladeanzeige zeigt die verstrichene Zeit.
+* Der Assistent öffnet das letzte Gespräch des aktuellen Boards. Über die Kontextauswahl gibst du zusätzlich das Projekt oder den gesamten zugänglichen Arbeitsbereich für die nächste Anfrage frei. Die Auswahl wird auch beim Prüfen des Entwurfs berücksichtigt. Über **Auswahl übernehmen** führst du die Änderungen aus. **Strg Z** macht die letzte Aktion rückgängig, solange kein neuer Teamstand eingetroffen ist.
+* Mit **Assistent → API-Key eingeben** richtest du OpenAI ein. Windows speichert deinen persönlichen Schlüssel in der Anmeldeinformationsverwaltung. Er gilt in der Desktop-App auch für Teamprojekte. Im Browser können angemeldete Mitglieder und Admins einen persönlichen Schlüssel an den Teamserver senden. Nutze das nur bei einem vertrauenswürdigen Server. Er hält den Schlüssel für diese Sitzung bis zu einer Stunde im Arbeitsspeicher. Unter **Einstellungen → OpenAI & Bildersuche** kannst du ihn entfernen.
+* Alternativ können Desktop und Teamserver die Umgebungsvariablen `OPENAI_API_KEY`, `PEXAFY_API_KEY` und `PEXELS_API_KEY` nutzen. Das Standardmodell ist `gpt-6.3-astra` mit Medium, optional High. Das Modell ist konfigurierbar über `PRODO_MODEL`.
+* Öffne in einer Kanban-Karte **Titelbild suchen → Pexafy → API-Key eingeben**. Einen [Pexafy-Key erstellst du im Dashboard](https://pexafy.com/dashboard/api-keys/create). ProDo sendet den Suchtext an Pexafy und lädt Fotos im Querformat von Pexels. Bereits vorhandene Pexels-Schlüssel kannst du über **Pexels direkt** nutzen. Ein Klick auf ein Foto übernimmt es als Titelbild. **Speichern** sichert es mit Quellenangabe als WebP in der Karte.
+* **Einstellungen → MCP-Zugriff** zeigt die Anbindung externer Clients. Siehe [MCP-Anleitung](docs/MCP.md). Der Adapter ist schreibgeschützt.
+
+## Betrieb und Grenzen
+
+* [Docker, Mittwald, Sicherung und Wiederherstellung](docs/Betrieb.md)
+* [Quellen und Lizenzen](docs/Quellen.md)
+
+Die native Datenbank liegt unter `%LOCALAPPDATA%\studio.prodo.preview\prodo.sqlite3`. Die Kennung bleibt für die Übernahme des früheren Entwurfs erhalten. Für eine lokale Sicherung ProDo vollständig beenden und den Datenordner kopieren. Pro Datenordner sollte eine schreibende Instanz geöffnet sein. Der Versionsschutz verweigert konkurrierende lokale Schreibversuche. Bei einem Speicherfehler den Entwurf vor dem Schließen sichern.
+
+Der Teamserver empfängt nur geänderte Objekte mit Versionsnummern. Beim Abruf eines neuen Stands lädt der Client den gesamten freigegebenen Stand inklusive Anhängen. Der Server akzeptiert maximal 48 MiB je Änderungspaket einschließlich Base64-Kodierung. Bei umfangreichen Dateien oder vielen Offline-Änderungen in kleinen Etappen synchronisieren. Der Server richtet sich an kleine Teams. Die lokalen Daten sind nicht separat verschlüsselt. Geräte und Datensicherungen entsprechend schützen. Bereits offline gespeicherte Inhalte lassen sich bei Rechteentzug nicht aus der Ferne löschen.
+
+## Entwicklung
+
+Benötigt werden Rust stable, die Windows-Tauri-Buildwerkzeuge und für das Frontend Node.js 24. Das kompilierte React-Bundle liegt bei. Die bestehende Boardoberfläche nutzt JavaScript und CSS, Kalender und KI-Dialog nutzen React und TypeScript.
+
+```powershell
+npm ci
+npm run build
+cargo build --locked --release
+cargo test --locked --release
+cargo test --manifest-path providers/Cargo.toml
+cargo test --manifest-path server/Cargo.toml --locked
+cargo build --manifest-path server/Cargo.toml --locked
+npx playwright-core install chromium
+npm test
+```
+
+`npm test` verwendet frische Browserprofile. MCP-Tests benötigen die gebaute Binärdatei. Serverfälle laufen ausschließlich bei gesetzter Test-URL. Die Integrationstests legen Konten und Karten an. Verwende dazu ausschließlich einen separaten Test-Stack mit `PRODO_TEST_URL`, `PRODO_TEST_PASSWORD` und `PRODO_SETUP_TOKEN`. `cargo run --features smoke --bin prodo` nutzt ein verborgenes Windows-Fenster und eine SQLite-Datenbank im Arbeitsspeicher. Das Ergebnis steht in `target/native-check.log`. Für die Verteilung stets ohne das Feature `smoke` bauen.
+
+Die Windows-Binärdateien liegen nach dem Build unter `target/release`. Der Teamserver ist ein eigenes Rust-Paket im Verzeichnis `server`.

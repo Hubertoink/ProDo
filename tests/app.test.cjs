@@ -1,0 +1,1087 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright-core');
+const url = process.env.PRODO_TEST_URL;
+const password = process.env.PRODO_TEST_PASSWORD;
+const local = pathToFileURL(path.resolve('ui/index.html')).href;
+const act = (page, action) =>
+  page
+    .locator('[data-act="' + action + '"]')
+    .first()
+    .click();
+const fill = (page, field, value) => page.locator('dialog [name="' + field + '"]').fill(value);
+const submit = (p) => p.locator('dialog [type=submit]').click();
+const errors = [];
+async function tab(b, p) {
+  p = p || (await b.newPage({ viewport: { width: 1440, height: 940 } }));
+  p.setDefaultTimeout(5000);
+  p.on('pageerror', (err) => {
+    errors.push(err.message);
+    console.error(err.message);
+  });
+  return p;
+}
+async function screenshot(p, name) {
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: 'target/' + name + '.png' });
+}
+test('Lokale Karten, Anhänge, Drag & Drop, Suche, Dokumentation und Kalender', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.goto(local);
+  await p.waitForSelector('.task');
+  await act(p, 'rules');
+  await p.selectOption('[name=action]', 'label');
+  await submit(p);
+  await act(p, 'add');
+  await fill(p, 'title', 'Sonderzeichen < > & ä');
+  await fill(p, 'description', 'Inhalte und Ziele');
+  await fill(p, 'result', 'Vertrag fertiggestellt');
+  await fill(p, 'next', 'Testpunkt');
+  await p.locator('[name=next]').press('Enter');
+  await p.locator('[type=file][accept]').setInputFiles('ui/assets/berglicht.jpg');
+  await p.waitForSelector('#imagebox img');
+  await p
+    .locator('#attach')
+    .setInputFiles({ name: 'Beispiel.txt', mimeType: 'text/plain', buffer: Buffer.from('abc') });
+  await p.waitForSelector('.attachment');
+  await submit(p);
+  const added = p.locator('.task').filter({ hasText: 'Sonderzeichen' });
+  await added.waitFor();
+  await added.dragTo(p.locator('.lane').nth(2).locator('.new-card'));
+  await p.locator('.lane').nth(2).locator('.task').filter({ hasText: 'Sonderzeichen' }).waitFor();
+  assert.match(await added.textContent(), /Design/);
+  await added.click();
+  await p.selectOption('dialog [name=col]', { label: 'Erledigt' });
+  await submit(p);
+  await p.waitForTimeout(200);
+  await p.reload();
+  await p.locator('[data-id=docs]').click();
+  await p.getByText('Vertrag fertiggestellt').waitFor();
+  const event = p.waitForEvent('download');
+  await act(p, 'export');
+  const file = await event;
+  assert.match(require('node:fs').readFileSync(await file.path(), 'utf8'), /Vertrag/);
+  await p.locator('[data-id=calendar]').click();
+  await p.waitForSelector('.month-grid button');
+  await screenshot(p, 'calendar');
+  await p.locator('.month-grid button').first().click();
+  await p.waitForSelector('#imagebox', { state: 'attached' });
+  await screenshot(p, 'drawer');
+  await p.keyboard.press('Escape');
+  await act(p, 'search');
+  await fill(p, 'query', 'Sonderzeichen');
+  await p.locator('dialog .row').first().click();
+  assert.equal(await p.locator('.attachment').count(), 1);
+  await p.keyboard.press('Escape');
+  await act(p, 'settings');
+  await act(p, 'template');
+  await fill(p, 'label', 'Neues Board');
+  await submit(p);
+  assert.equal(await p.locator('h1').innerText(), 'Neues Board');
+  await act(p, 'assist');
+  await p.waitForSelector('.ai-box textarea');
+  await p.waitForSelector('.ai-box');
+  await screenshot(p, 'ai-preview');
+  await p.keyboard.press('Escape');
+  await act(p, 'profile');
+  await act(p, 'new-local');
+  await fill(p, 'project', 'Mein Büro');
+  await submit(p);
+  assert.equal(await p.locator('.task').count(), 0);
+  await p.waitForTimeout(100);
+  await p.reload();
+  await p.locator('.proj-head').filter({ hasText: 'Mein Büro' }).waitFor();
+  await act(p, 'profile');
+  await act(p, 'other-local');
+  await p.locator('h1').filter({ hasText: 'Neues Board' }).waitFor();
+  assert.deepEqual(errors, []);
+});
+async function openTeam(b) {
+  const p = await tab(b);
+  await p.goto(url);
+  await fill(p, 'login', 'owner');
+  await fill(p, 'password', password);
+  await submit(p);
+  await p.locator('#connection').filter({ hasText: 'Synchronisiert' }).waitFor();
+  return p;
+}
+async function synced(p) {
+  await p.locator('#connection').filter({ hasText: 'Synchronisiert' }).waitFor({ timeout: 10000 });
+}
+test('Browser-Sync, Konfliktlösung, Offline-Warteschlange und KI-Freigabe', { skip: !url }, async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const a = await openTeam(b),
+    p = await openTeam(b);
+  const name = 'Konflikttest ' + Date.now();
+  await act(a, 'add');
+  await fill(a, 'title', 'Einmalig ' + name);
+  await submit(a);
+  await synced(a);
+  await p.getByText('Einmalig ' + name, { exact: true }).waitFor();
+  await act(a, 'undo');
+  await synced(a);
+  await p.getByText('Einmalig ' + name, { exact: true }).waitFor({ state: 'detached' });
+  await act(a, 'add');
+  await fill(a, 'title', name);
+  await submit(a);
+  await synced(a);
+  await p.getByText(name, { exact: true }).waitFor();
+  await p.getByText(name, { exact: true }).click();
+  await a.getByText(name, { exact: true }).click();
+  await fill(a, 'description', 'Erste Version');
+  await submit(a);
+  await synced(a);
+  await fill(p, 'description', 'Zweite Version');
+  await submit(p);
+  await p.getByText('Änderungen vergleichen').waitFor();
+  await screenshot(p, 'conflict');
+  await p.locator('input[value=local]').check();
+  await submit(p);
+  await synced(p);
+  await a.waitForTimeout(800);
+  await a.getByText(name, { exact: true }).click();
+  assert.equal(await a.inputValue('dialog [name=description]'), 'Zweite Version');
+  await a.keyboard.press('Escape');
+  await p.context().setOffline(true);
+  await act(p, 'add');
+  await fill(p, 'title', 'Offline ' + name);
+  await submit(p);
+  await p.locator('#connection').filter({ hasText: 'Offline' }).waitFor();
+  await p.context().setOffline(false);
+  await synced(p);
+  await a.getByText('Offline ' + name, { exact: true }).waitFor();
+  await p.route('**/api/provider', (route) => {
+    const { input, service } = route.request().postDataJSON();
+    if (service === 'pexels') {
+      const image =
+        'data:image/jpeg;base64,' +
+        require('node:fs').readFileSync('ui/assets/berglicht.jpg').toString('base64');
+      return route.fulfill({ json: [{ by: 'Muster', url: 'https://www.pexels.com/', image }] });
+    }
+    assert(!JSON.stringify(input).includes('base64,'));
+    return route.fulfill({
+      json: {
+        summary: 'Vorschlag',
+        actions: [{ kind: 'create', column: input.board.columns[0].id, title: 'KI ' + name, card: '' }],
+      },
+    });
+  });
+  await act(p, 'assist');
+  await p.getByText('OpenAI ist noch nicht eingerichtet').waitFor();
+  await p.waitForSelector('.ai-box textarea');
+  await p.getByText('Fristen prüfen', { exact: true }).click();
+  const prompt = await p.locator('.ai-box textarea').inputValue();
+  assert.match(prompt, /sieben Tagen/);
+  await act(p, 'setup-ai');
+  await fill(p, 'openai', 'sk-test-only');
+  await submit(p);
+  await p.getByText('An OpenAI senden').waitFor();
+  assert.equal(await p.locator('.ai-box textarea').inputValue(), prompt);
+  await screenshot(p, 'ai-chat');
+  await p.locator('.ai-box textarea').fill('Schlage einen nächsten Schritt vor.');
+  await p.getByText('An OpenAI senden').click();
+  await p.getByText('Vorschlag', { exact: true }).waitFor();
+  assert.equal(
+    await p
+      .locator('.task')
+      .filter({ hasText: 'KI ' + name })
+      .count(),
+    0,
+  );
+  await p.getByText('Auswahl übernehmen').click();
+  await p.getByText('KI ' + name, { exact: true }).waitFor();
+  await synced(p);
+  await p.getByText('KI ' + name, { exact: true }).click();
+  await p.locator('#pexels summary').click();
+  await p.locator('.photo-access').getByText('API-Key eingeben').click();
+  await p.getByLabel('Pexafy API-Key').fill('pexafy-test-only');
+  await p.locator('.photo-key-form .plain').click();
+  await p.getByText('Pexafy-Key hinterlegt').waitFor();
+  await p.getByText('Key verwalten').click();
+  await p.locator('.photo-key-form .remove-key').click();
+  await p.getByText('Pexafy einrichten').waitFor();
+  await p.selectOption('#pexels select', 'pexels');
+  await p.getByLabel('Fotos suchen').fill('Berge');
+  await p.locator('#pexels .line button').click();
+  await p.locator('.photo-grid button').click();
+  await p.locator('#imagebox img').waitFor();
+  await submit(p);
+  await synced(p);
+  await a
+    .locator('.task')
+    .filter({ hasText: 'KI ' + name })
+    .locator('.cover')
+    .waitFor();
+  await act(a, 'assist');
+  await a.getByText('OpenAI ist noch nicht eingerichtet').waitFor();
+  await a.keyboard.press('Escape');
+  await act(p, 'assist');
+  await p.waitForSelector('.ai-box textarea');
+  await p.getByText('API-Zugang', { exact: true }).click();
+  await act(p, 'remove-key');
+  await p.getByText('OpenAI ist noch nicht eingerichtet').waitFor();
+  await p.keyboard.press('Escape');
+  const list = 'Teamcheck ' + Date.now();
+  await createTodo(a, list);
+  await synced(a);
+  await p.locator('.board-link').filter({ hasText: list }).click();
+  await p.locator('#quick-title').fill('Entwurf');
+  await addTodo(a, 'Besprechung vorbereiten');
+  await synced(a);
+  await p.getByText('Besprechung vorbereiten', { exact: true }).waitFor();
+  assert.equal(await p.locator('#quick-title').inputValue(), 'Entwurf');
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'quick-title');
+  await p.locator('.simple-check').first().click();
+  await synced(p);
+  await a.locator('.simple-done .simple-row').waitFor();
+  assert.equal(await a.locator('.simple-open .simple-row').count(), 0);
+  await synced(p);
+  const savedChats = () =>
+    p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('prodo.chat.v1.')));
+  assert.ok((await savedChats()).length > 0);
+  await act(p, 'profile');
+  await act(p, 'logout');
+  await p.waitForFunction(() => !team);
+  assert.deepEqual(await savedChats(), []);
+  assert.deepEqual(errors, []);
+});
+async function createTodo(p, name) {
+  await act(p, 'board-add');
+  await fill(p, 'label', name);
+  if (name === 'Teamrunde') await screenshot(p, 'choose-board');
+  assert.deepEqual(await p.locator('[name=layout]').evaluateAll((els) => els.map((el) => el.value)), [
+    'kanban',
+    'todo',
+  ]);
+  await p.locator('dialog label').filter({ hasText: 'To-do-Liste' }).click();
+  await submit(p);
+  await p.waitForSelector('#quick-title');
+}
+async function addTodo(p, text) {
+  await p.locator('#quick-title').fill(text);
+  await p.locator('#quick-title').press('Enter');
+  await p.locator('.simple-row').filter({ hasText: text }).waitFor();
+}
+test('Freie Fläche verschiebt das Kanban in beide Richtungen', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.setViewportSize({ width: 1024, height: 900 });
+  await p.goto(local);
+  await p.waitForSelector('#canvas.can-pan');
+  const left = () => p.locator('#canvas').evaluate((el) => el.scrollLeft);
+  await p.mouse.move(890, 858);
+  await p.mouse.down();
+  await p.mouse.move(530, 250, { steps: 10 });
+  assert.ok((await left()) > 150);
+  await p.mouse.up();
+  assert.equal(await p.locator('.panning').count(), 0);
+  assert.equal(await p.locator('dialog[open]').count(), 0);
+  await p.mouse.move(340, 858);
+  await p.mouse.down();
+  await p.mouse.move(930, 850, { steps: 8 });
+  await p.mouse.up();
+  assert.equal(await left(), 0);
+  await p.locator('.task').first().click();
+  await p.waitForSelector('dialog [name=title]');
+  await p.keyboard.press('Escape');
+  await p.locator('[data-id=list]').click();
+  assert.equal(await p.locator('#canvas.can-pan').count(), 0);
+  assert.deepEqual(errors, []);
+});
+test('To-do-Board, Schnelleingabe, Zuordnung, Abhaken, Archiv und Wiederöffnen', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.goto(local);
+  await createTodo(p, 'Teamrunde');
+  assert.equal(await p.locator('.toolbar').count(), 0);
+  await p.keyboard.press('n');
+  await p.keyboard.type('Notizen ordnen');
+  await p.keyboard.press('Enter');
+  await p.getByText('Notizen ordnen', { exact: true }).waitFor();
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'quick-title');
+  await addTodo(p, 'Präsentation gegenlesen');
+  await addTodo(p, 'Raum reservieren');
+  await p.locator('.simple-who').first().click();
+  await p.locator('#menu button').first().click();
+  await p.locator('.simple-who.assigned').waitFor();
+  await p.locator('.simple-title').first().click();
+  await fill(p, 'due', '2027-01-21');
+  await fill(p, 'description', 'Vor dem Workshop');
+  await submit(p);
+  await p.locator('.simple-check').last().click();
+  await p.waitForSelector('.simple-done .simple-row');
+  await screenshot(p, 'todo');
+  await p.reload();
+  await p.locator('.simple-done .simple-row').waitFor();
+  assert.equal(await p.locator('.simple-who.assigned').count(), 1);
+  assert.equal(await p.locator('.simple-open .date').count(), 1);
+  await p.locator('.simple-done .simple-check').click();
+  assert.equal(await p.locator('.simple-open .simple-row').count(), 3);
+  await p.locator('.simple-check').last().click();
+  await act(p, 'board-menu');
+  await p.getByText('Erledigte archivieren').click();
+  await submit(p);
+  assert.equal(await p.locator('.simple-done').count(), 0);
+  await act(p, 'undo');
+  await p.waitForSelector('.simple-done .simple-row');
+  await p.setViewportSize({ width: 390, height: 760 });
+  await screenshot(p, 'todo-mobile');
+  assert.ok(await p.locator('#canvas').evaluate((el) => el.scrollWidth === el.clientWidth));
+  await act(p, 'assist');
+  await p.waitForSelector('.ai-box textarea');
+  await p.getByText('Doppeltes finden').click();
+  await screenshot(p, 'ai-mobile');
+  assert.match(await p.locator('.ai-box textarea').inputValue(), /überschneiden/);
+  assert.deepEqual(errors, []);
+});
+test('Desktop-Assistent bietet den API-Key direkt an und versendet Beispiele erst nach Klick', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.addInitScript(() => {
+    let configured = false;
+    window.__TAURI__ = {
+      core: {
+        invoke: async (name, params) => {
+          if (name === 'read_workspace') return { data: null, revision: 0 };
+          if (name === 'write_workspace') return params.revision + 1;
+          if (name === 'has_key') return configured;
+          if (name === 'set_key') {
+            configured = params.value === 'sk-test-only' && params.service === 'openai';
+            return;
+          }
+          if (name === 'provider') {
+            window.query = params.input.prompt;
+            return { summary: 'Prüfung', actions: [] };
+          }
+          throw Error(name);
+        },
+      },
+    };
+  });
+  await p.goto(local);
+  await act(p, 'assist');
+  await p.getByText('API-Key eingeben').waitFor();
+  await screenshot(p, 'ai-first');
+  await act(p, 'setup-ai');
+  assert.equal(await p.locator('input[name=openai]').getAttribute('type'), 'password');
+  await fill(p, 'openai', 'sk-test-only');
+  await submit(p);
+  await p.waitForSelector('.suggestions');
+  assert.equal(await p.locator('.suggestions button').count(), 6);
+  await p.getByText('Notizen aufteilen').click();
+  assert.equal(await p.evaluate(() => window.query), undefined);
+  await p.getByText('An OpenAI senden').click();
+  await p.getByText('Prüfung', { exact: true }).waitFor();
+  assert.match(await p.evaluate(() => window.query), /Notizen/);
+  assert.deepEqual(errors, []);
+});
+test('Projektassistent · Dialog, Werkzeugplan, Rückfrage, Freigabe und Vorlagen', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.addInitScript(() => {
+    window.__TAURI__ = {
+      core: {
+        invoke: async (name, params) => {
+          if (name === 'read_workspace') return { data: null, revision: 0 };
+          if (name === 'write_workspace') return params.revision + 1;
+          if (name === 'ai_model') return 'gpt-6.3-astra';
+          if (name === 'has_key') return true;
+          if (name === 'provider') {
+            const { input } = params;
+            window.lastRequest = input;
+            const actions = [
+              { kind: 'project', title: 'Organisationsverfügung', ref: 'p1' },
+              {
+                kind: 'board',
+                ref: 'b1',
+                project: 'p1',
+                title: 'Abstimmung',
+                layout: 'kanban',
+                columns: [
+                  { ref: 's1', title: 'Entwurf', done: false },
+                  { ref: 's2', title: 'Prüfung', done: false },
+                  { ref: 's3', title: 'Freigegeben', done: true },
+                ],
+              },
+              {
+                kind: 'create',
+                ref: 'k1',
+                column: 's1',
+                title: 'Geltungsbereich klären',
+                items: ['Bereiche festlegen'],
+              },
+              { kind: 'create', ref: 'k2', column: 's1', title: 'Verfügung vorbereiten' },
+              { kind: 'edit', card: 'k2', field: 'depends', value: 'k1' },
+              {
+                kind: 'workflow',
+                board: 'b1',
+                title: 'Prüfung vorbereiten',
+                trigger: 'enter',
+                to: 's2',
+                steps: [
+                  { kind: 'assign', value: input.me },
+                  { kind: 'workdays', value: input.draft.length ? '5' : '2' },
+                ],
+              },
+            ];
+            if (input.draft.length)
+              actions.push(
+                {
+                  kind: 'board',
+                  ref: 'b2',
+                  project: 'p1',
+                  title: 'Versand',
+                  layout: 'todo',
+                  columns: [
+                    { ref: 'o', title: 'Offen', done: false },
+                    { ref: 'e', title: 'Erledigt', done: true },
+                  ],
+                },
+                { kind: 'create', ref: 'k3', column: 'o', title: 'Verteiler prüfen' },
+              );
+            return { summary: 'Entwurf ' + actions.length, actions };
+          }
+          throw Error(name);
+        },
+      },
+    };
+  });
+  await p.goto(local);
+  await act(p, 'assist');
+  await p.waitForSelector('.ai-box textarea');
+  assert.equal(await p.locator('[aria-label=Reasoning]').inputValue(), 'medium');
+  await screenshot(p, 'v1-chat');
+  await p.locator('.ai-box textarea').fill('Organisationsverfügung planen');
+  await p.keyboard.press('Enter');
+  await p.getByText('Entwurf 6').waitFor();
+  assert.equal(await p.locator('.draft-box .tick').count(), 6);
+  assert.equal(await p.locator('.project').count(), 2);
+  await p.keyboard.press('Escape');
+  await act(p, 'assist');
+  await p.getByText('Entwurf 6').waitFor();
+  await p.selectOption('[aria-label=Reasoning]', 'high');
+  await p.locator('.ai-box textarea').fill('Bitte Versand ergänzen und fünf Arbeitstage vorsehen.');
+  await p.keyboard.press('Enter');
+  await p.getByText('Entwurf 8').waitFor();
+  assert.deepEqual(
+    await p.evaluate(() => [
+      lastRequest.effort,
+      lastRequest.draft.length,
+      lastRequest.history.length,
+      lastRequest.scope,
+    ]),
+    ['high', 6, 2, 'board'],
+  );
+  await screenshot(p, 'v1-draft');
+  await p.locator('.draft-rule summary').click();
+  await p.locator('.draft-rule input').fill('4');
+  await p.locator('.draft-rule button').click();
+  await p.getByText(/Änderungen auf einer Kopie/).waitFor();
+  await p.locator('.draft-rule input').fill('5');
+  await p.locator('.draft-box .tick input').nth(1).uncheck();
+  assert.ok(await p.locator('.draft-box .primary').isDisabled());
+  await p.locator('.draft-box .tick input').nth(1).check();
+  await p.locator('.draft-box .primary').click();
+  await p.getByRole('heading', { name: 'Abstimmung' }).waitFor();
+  assert.equal(await p.locator('.waiting').count(), 1);
+  assert.equal(await p.evaluate(() => board.rules[0].actions[1].value), '5');
+  await p.locator('.task').last().click();
+  await p.selectOption('[name=col]', { label: 'Freigegeben' });
+  await submit(p);
+  await p.getByText(/Zuerst erledigen/).waitFor();
+  assert.equal(await p.locator('.lane').last().locator('.task').count(), 0);
+  await p.locator('dialog[open] [name=col]').waitFor();
+  await p.selectOption('[name=col]', { label: 'Prüfung' });
+  await submit(p);
+  assert.ok(
+    await p.evaluate(() => board.columns[1].cards[0].due && board.columns[1].cards[0].who.length === 1),
+  );
+  await act(p, 'overview');
+  await screenshot(p, 'v1-overview');
+  await p.keyboard.press('Escape');
+  await p.locator('[data-act=project-menu]').last().click();
+  await p.getByText('Als Vorlage speichern').click();
+  await submit(p);
+  await act(p, 'project-add');
+  await p.locator('[data-template-index]').first().click();
+  await fill(p, 'label', 'Organisation 2');
+  await submit(p);
+  assert.equal(await p.locator('.project').count(), 4);
+  assert.ok(
+    await p.evaluate(
+      () =>
+        !board.rules[0].enabled &&
+        board.columns[1].cards[0].depends[0] === board.columns[0].cards[0].id &&
+        !board.columns[1].cards[0].due,
+    ),
+  );
+  await act(p, 'undo');
+  assert.equal(await p.locator('.project').count(), 3);
+  assert.deepEqual(errors, []);
+});
+test('Workflows · Testlauf, Karten- und Boardbuttons, Zeitplan, Protokoll', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.goto(local);
+  await act(p, 'board-add');
+  await fill(p, 'label', 'Planung');
+  await submit(p);
+  await act(p, 'add');
+  await fill(p, 'title', 'Entwurf testen');
+  await submit(p);
+  await act(p, 'rules');
+  await fill(p, 'ruleName', 'Zur Prüfung');
+  await p.selectOption('[name=trigger]', 'button');
+  await p.selectOption('[name=action]', 'move');
+  await p.selectOption('[name=value]', { label: 'In Prüfung' });
+  await act(p, 'step-add');
+  await p.locator('[name=action]').last().selectOption('workdays');
+  await p.locator('[name=value]').last().fill('5');
+  await act(p, 'try-rule');
+  await p.locator('#trial').filter({ hasText: '2 Änderungen' }).waitFor();
+  await screenshot(p, 'v1-workflow');
+  assert.equal(await p.locator('.lane').first().locator('.task').count(), 1);
+  await submit(p);
+  await p.locator('.task').first().click();
+  await act(p, 'card-run');
+  await p.locator('.lane').nth(2).locator('.date').waitFor();
+  await act(p, 'rules');
+  await p.locator('.flow-history').first().waitFor();
+  await act(p, 'new-rule');
+  await fill(p, 'ruleName', 'Alle markieren');
+  await p.selectOption('[name=trigger]', 'bulk');
+  await p.selectOption('[name=action]', 'label');
+  await p.selectOption('[name=value]', 'Feedback');
+  await submit(p);
+  await act(p, 'bulk-run');
+  await submit(p);
+  await p.locator('.task .tag').filter({ hasText: 'Feedback' }).waitFor();
+  await act(p, 'rules');
+  await act(p, 'repeat');
+  await fill(p, 'ruleName', 'Wochenstart');
+  await fill(p, 'next', await p.evaluate(() => wallClock(new Date(Date.now() - 120000))));
+  await fill(p, 'value', 'Status {datum}');
+  await submit(p);
+  await p.evaluate(() => {
+    localTimers();
+    localTimers();
+  });
+  assert.equal(await p.locator('.task').count(), 2);
+  await act(p, 'rules');
+  await screenshot(p, 'v1-log');
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(200);
+  await p.reload();
+  await p.waitForSelector('.task');
+  await p.evaluate(() => localTimers());
+  assert.equal(await p.locator('.task').count(), 2);
+  assert.deepEqual(errors, []);
+});
+test('Stream-Abbruch, Bereichsgrenzen und sichere Planvalidierung', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.addInitScript(() => {
+    let finish;
+    window.__TAURI__ = {
+      core: {
+        Channel: class {},
+        invoke: async (name, params) => {
+          if (name === 'read_workspace') return { data: null, revision: 0 };
+          if (name === 'write_workspace') return params.revision + 1;
+          if (name === 'has_key') return true;
+          if (name === 'ai_model') return 'gpt-6.3-astra';
+          if (name === 'ai_stream') {
+            window.requested = params.input;
+            params.updates.onmessage('Text wird übertragen');
+            return new Promise((resolve) => {
+              finish = resolve;
+            });
+          }
+          if (name === 'stop_ai') {
+            window.stopped = true;
+            finish({ summary: 'Verspätete Antwort', actions: [] });
+            return;
+          }
+          throw Error(name);
+        },
+      },
+    };
+  });
+  await p.goto(local);
+  await act(p, 'assist');
+  await p.locator('.ai-box textarea').fill('Was ist heute wichtig?');
+  await p.keyboard.press('Enter');
+  await p.getByText('Text wird übertragen').waitFor();
+  await p.getByText('Abbrechen', { exact: true }).click();
+  await p.getByText(/Abgebrochen/).waitFor();
+  assert.equal(await p.evaluate(() => window.stopped), true);
+  assert.equal(await p.getByText('Verspätete Antwort').count(), 0);
+  assert.equal(await p.evaluate(() => window.requested.projects[0].boards.length), 1);
+  await p.selectOption('[aria-label=Kontext]', 'project');
+  assert.equal(await p.locator('.ai-box textarea').inputValue(), '');
+  await p.keyboard.press('Escape');
+  const checks = await p.evaluate(() => {
+    const before = JSON.stringify(data);
+    const test = (plan, scope = 'board') => {
+      try {
+        compilePlan(plan, scope);
+        return false;
+      } catch {
+        return true;
+      }
+    };
+    const a = rows(board)[0].c.id,
+      b = rows(board)[1].c.id;
+    const rename = { kind: 'rename', card: projectFor(board).boards[1].id, title: 'Neu' };
+    return [
+      test([rename]),
+      !test([rename], 'project'),
+      test([
+        { kind: 'edit', card: a, field: 'depends', value: b },
+        { kind: 'edit', card: b, field: 'depends', value: a },
+      ]),
+      test([{ kind: 'project', title: 'Leer', ref: 'x' }]),
+      test([{ kind: 'delete' }]),
+      JSON.stringify(data) === before,
+    ];
+  });
+  assert.ok(checks.every(Boolean));
+  assert.deepEqual(errors, []);
+});
+async function simulatedDesktop(t, options = {}) {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.addInitScript(({ image }) => {
+    const keys = new Map([['openai', true]]);
+    window.calls = [];
+    window.stops = 0;
+    window.__TAURI__ = {
+      core: {
+        Channel: class {},
+        invoke: async (name, params) => {
+          if (name === 'read_workspace')
+            return (
+              JSON.parse(sessionStorage.getItem('mock-workspace') || 'null') || { data: null, revision: 0 }
+            );
+          if (name === 'write_workspace') {
+            sessionStorage.setItem(
+              'mock-workspace',
+              JSON.stringify({ data: params.data, revision: params.revision + 1 }),
+            );
+            return params.revision + 1;
+          }
+          if (name === 'set_key') {
+            keys.set(params.service, !!params.value);
+            return;
+          }
+          if (name === 'has_key') return !!keys.get(params.service);
+          if (name === 'ai_model') return 'gpt-6.3-astra';
+          if (name === 'ai_stream') {
+            window.calls.push(params.input);
+            window.partial = params.updates.onmessage;
+            return new Promise((resolve) => {
+              window.finish = resolve;
+            });
+          }
+          if (name === 'stop_ai') {
+            window.stops++;
+            return;
+          }
+          if (name === 'provider' && params.service === 'pexafy' && keys.get('pexafy')) {
+            window.calls.push(params);
+            return [{ image, url: 'https://www.pexels.com/photo/42', by: 'Sam' }];
+          }
+          throw Error(name);
+        },
+      },
+    };
+  }, options);
+  await p.goto(local);
+  await p.waitForSelector('.task');
+  return p;
+}
+test('Chatverlauf · Eingabe, Hintergrund, Entwürfe, Verlaufsspalte und Wiederanlauf', async (t) => {
+  const p = await simulatedDesktop(t);
+  const input = p.getByLabel('Auftrag', { exact: true });
+  const status = p.locator('.response-status time');
+  await act(p, 'assist');
+  await input.fill('Faschingsfeier im Jugendhaus');
+  await input.press('Enter');
+  await status.waitFor();
+  assert.equal(await input.inputValue(), '');
+  await p.evaluate(() => window.partial('Ich plane ein Fest.'));
+  await p.getByText('Antwort wird vervollständigt …').waitFor();
+  await input.fill('Noch ein Hinweis');
+  await p.keyboard.press('Escape');
+  await act(p, 'assist');
+  await p.getByText('Ich plane ein Fest.').waitFor();
+  assert.equal(await input.inputValue(), 'Noch ein Hinweis');
+  await p.waitForFunction(() => document.querySelector('.response-status time')?.textContent !== '0:00');
+  await screenshot(p, 'v11-progress');
+  await p.locator('.panel-top [data-act=close]').click();
+  await p.evaluate(() =>
+    window.finish({
+      summary: 'Plan für die Feier',
+      actions: [
+        { kind: 'create', column: window.calls[0].board.columns[0].id, title: 'Erste Aufgabe' },
+        { kind: 'create', column: window.calls[0].board.columns[0].id, title: 'Zweite Aufgabe' },
+      ],
+    }),
+  );
+  await act(p, 'assist');
+  await p.getByText('Plan für die Feier', { exact: true }).waitFor();
+  assert.equal(await status.count(), 0);
+  assert.equal(await p.evaluate(() => window.stops), 0);
+  assert.equal(await input.inputValue(), 'Noch ein Hinweis');
+  await p.locator('.draft-box .tick input').nth(1).uncheck();
+  await p.getByText('Neuer Chat', { exact: true }).click();
+  assert.equal(await input.inputValue(), '');
+  await input.fill('Zweites Thema');
+  await input.press('Enter');
+  await status.waitFor();
+  assert.deepEqual(await p.evaluate(() => window.calls[1].history), []);
+  await p.locator('.history-open').filter({ hasText: 'Faschingsfeier' }).click();
+  await p.evaluate(() => window.finish({ summary: 'Zweite Antwort', actions: [] }));
+  assert.equal(await p.locator('.chat-assistant').textContent(), 'Plan für die Feier');
+  await p.reload();
+  await act(p, 'assist');
+  await p.getByText('Plan für die Feier', { exact: true }).waitFor();
+  assert.equal(await input.inputValue(), 'Noch ein Hinweis');
+  assert.equal(await p.locator('.draft-box .tick input').nth(1).isChecked(), false);
+  assert.equal(await p.locator('.history-open').count(), 2);
+  await p.getByLabel('Optionen für Zweites Thema').click();
+  await p.getByText('Umbenennen', { exact: true }).click();
+  await p.getByLabel('Chatname').fill('Meine Fristen');
+  await p.getByLabel('Chatname').press('Enter');
+  await p.getByLabel('Chats durchsuchen').fill('Fristen');
+  assert.equal(await p.locator('.history-open').count(), 1);
+  await p.locator('.history-open').click();
+  await p.getByText('Zweite Antwort').waitFor();
+  await p.locator('.history-toggle').click();
+  assert.equal(await p.locator('.conversation-list').count(), 0);
+  await p.setViewportSize({ width: 390, height: 720 });
+  await p.locator('.history-toggle').click();
+  await p.getByLabel('Optionen für Meine Fristen').click();
+  await p.getByText('Löschen', { exact: true }).click();
+  await screenshot(p, 'v11-history-mobile');
+  await p.getByText('Chat löschen', { exact: true }).click();
+  await p.getByText('Plan für die Feier', { exact: true }).waitFor();
+  assert.equal(await p.locator('.conversation-list').count(), 0);
+  await input.press('Enter');
+  await status.waitFor();
+  await p.reload();
+  await act(p, 'assist');
+  await p.getByText('Anfrage unterbrochen.').waitFor();
+  assert.equal(await p.evaluate(() => window.calls.length), 0);
+  await p.getByText('Erneut senden').click();
+  await status.waitFor();
+  assert.equal(await p.evaluate(() => window.calls[0].prompt), 'Noch ein Hinweis');
+  assert.equal(await p.evaluate(() => window.calls[0].history.length), 2);
+  await p.evaluate(() => window.finish({ summary: 'Hinweis gelesen', actions: [] }));
+  await p.getByText('Hinweis gelesen').waitFor();
+  assert.equal(await p.locator('.chat-user').count(), 2);
+  assert.deepEqual(errors, []);
+});
+test('Karten schützen · Außenklick, Escape, X, Abbrechen, Archiv, Felder, Dateien und Checkliste', async (t) => {
+  const p = await simulatedDesktop(t);
+  const modal = p.locator('.discard-confirm[open]');
+  const drawer = p.locator('dialog.drawer[open]');
+  const outside = () => p.mouse.click(125, 190);
+  await act(p, 'add');
+  await fill(p, 'title', 'Noch nicht gespeichert');
+  await fill(p, 'description', 'Wichtige Details');
+  await outside();
+  await modal.waitFor();
+  await screenshot(p, 'v11-discard');
+  await modal.getByText('Weiter bearbeiten').click();
+  assert.equal(await drawer.locator('[name=description]').inputValue(), 'Wichtige Details');
+  await p.keyboard.press('Escape');
+  await modal.waitFor();
+  await p.keyboard.press('Escape');
+  await modal.waitFor({ state: 'hidden' });
+  await drawer.locator('.panel-top button').click();
+  await modal.getByText('Weiter bearbeiten').click();
+  await drawer.locator('.cancel').click();
+  await modal.getByText('Verwerfen', { exact: true }).click();
+  await drawer.waitFor({ state: 'hidden' });
+  assert.equal(await p.locator('.task').filter({ hasText: 'Noch nicht gespeichert' }).count(), 0);
+  assert.equal(
+    await p.evaluate(() => allRows().some(({ c }) => c.title === 'Noch nicht gespeichert')),
+    false,
+  );
+  await p.locator('.task').first().click();
+  const original = await drawer.locator('[name=description]').inputValue();
+  await fill(p, 'description', 'Vorübergehender Text');
+  await fill(p, 'description', original);
+  await outside();
+  await drawer.waitFor({ state: 'hidden' });
+  await p.locator('.task').first().click();
+  await fill(p, 'next', 'Prüfpunkt');
+  await drawer.locator('[name=next]').press('Enter');
+  await outside();
+  await modal.getByText('Weiter bearbeiten').click();
+  await drawer.locator('[data-act=archive-card]').click();
+  await modal.getByText('Verwerfen und archivieren').waitFor();
+  await modal.getByText('Weiter bearbeiten').click();
+  await submit(p);
+  await p.locator('.task').first().click();
+  await drawer.locator('#items [type=checkbox]').last().click();
+  await outside();
+  await modal.getByText('Verwerfen', { exact: true }).click();
+  await p.locator('.task').first().click();
+  assert.equal(await drawer.locator('#items [type=checkbox]').last().isChecked(), false);
+  await drawer
+    .locator('#attach')
+    .setInputFiles({ name: 'Test.txt', mimeType: 'text/plain', buffer: Buffer.from('abc') });
+  await drawer.getByText('Test.txt', { exact: true }).waitFor();
+  await outside();
+  await modal.getByText('Weiter bearbeiten').click();
+  await drawer.getByText('Test.txt', { exact: true }).waitFor();
+  await submit(p);
+  assert.deepEqual(errors, []);
+});
+test('Pexafy · Zugang aus der Karte, Suche, Bildnachweis, Verwerfen und Speichern', async (t) => {
+  const image =
+    'data:image/jpeg;base64,' + require('node:fs').readFileSync('ui/assets/berglicht.jpg', 'base64');
+  const p = await simulatedDesktop(t, { image });
+  await p.locator('.task').first().click();
+  await p.locator('#pexels summary').click();
+  await p.getByText('API-Key eingeben', { exact: true }).click();
+  await p.getByLabel('Pexafy API-Key').fill('pexafy-test-only');
+  await screenshot(p, 'v11-pexafy');
+  await p.locator('.photo-key-form .plain').click();
+  await p.getByText('Pexafy-Key hinterlegt').waitFor();
+  await p.getByLabel('Fotos suchen').fill('Bühne mit bunten Lampen');
+  await p.getByLabel('Fotos suchen').press('Enter');
+  await p.locator('.photo-grid button').click();
+  await p.locator('#imagebox small').filter({ hasText: 'via Pexafy' }).waitFor();
+  assert.equal(await p.locator('#imagebox a').getAttribute('href'), 'https://www.pexels.com/photo/42');
+  assert.deepEqual(await p.evaluate(() => window.calls), [
+    { service: 'pexafy', input: { query: 'Bühne mit bunten Lampen' } },
+  ]);
+  await p.mouse.click(50, 90);
+  await p.getByText('Weiter bearbeiten').click();
+  await submit(p);
+  await p.locator('.task').first().click();
+  assert.match(await p.locator('#imagebox img').getAttribute('src'), /^data:image\/webp/);
+  assert.equal(await p.locator('#imagebox a').textContent(), 'Sam · Pexels');
+  assert.ok(
+    await p.evaluate(
+      () => !JSON.stringify([localStorage, sessionStorage, data]).includes('pexafy-test-only'),
+    ),
+  );
+  await p.locator('#imagebox button').click();
+  await p.keyboard.press('Escape');
+  await p.getByText('Verwerfen', { exact: true }).click();
+  await p.locator('.task').first().click();
+  await p.locator('#imagebox a').waitFor();
+  assert.deepEqual(errors, []);
+});
+test('Verlauf trennt Arbeitsbereiche und wechselt zum Board des Gesprächs', async (t) => {
+  const p = await simulatedDesktop(t);
+  await act(p, 'assist');
+  const input = p.getByLabel('Auftrag', { exact: true });
+  await input.fill('Aufgaben für die Website');
+  await p.keyboard.press('Escape');
+  await p.locator('.board-link').filter({ hasText: 'Brand Design' }).click();
+  await act(p, 'assist');
+  assert.equal(await input.inputValue(), '');
+  await input.fill('Zweiter Entwurf');
+  await p.locator('.history-open').filter({ hasText: 'Aufgaben für die Website' }).click();
+  assert.equal(await input.inputValue(), 'Aufgaben für die Website');
+  await input.press('Enter');
+  await p.locator('.response-status time').waitFor();
+  assert.equal(await p.evaluate(() => window.calls[0].board.name), 'Website Relaunch');
+  await p.evaluate(() => window.finish({ summary: 'Nur im ersten Arbeitsbereich', actions: [] }));
+  await p.getByText('Nur im ersten Arbeitsbereich').waitFor();
+  await p.keyboard.press('Escape');
+  await act(p, 'profile');
+  await act(p, 'new-local');
+  await fill(p, 'project', 'Unabhängig');
+  await submit(p);
+  await act(p, 'assist');
+  await input.waitFor();
+  assert.equal(await p.locator('.history-open').count(), 0);
+  await p.keyboard.press('Escape');
+  await act(p, 'profile');
+  await act(p, 'other-local');
+  await act(p, 'assist');
+  await p.getByText('Nur im ersten Arbeitsbereich').waitFor();
+  assert.equal(await p.locator('.history-open').count(), 2);
+  assert.deepEqual(errors, []);
+});
+test('Abhängigkeiten · Karte direkt wählen, Abbrechen, Bedingung, Verschieben und Zyklenschutz', async (t) => {
+  const p = await simulatedDesktop(t);
+  const card = (name) => p.locator('#canvas .task').filter({ hasText: name });
+  const candidate = (name) => p.locator('.picker-canvas .task').filter({ hasText: name });
+  const source = 'Startseite abstimmen',
+    needed = 'Mobile Navigation umsetzen';
+  const start = () =>
+    p.getByText('Abhängigkeit hinzufügen', { exact: true }).filter({ visible: true }).click();
+  const confirm = () => p.locator('.confirm-dependency').click();
+  await card(source).click();
+  await fill(p, 'description', 'Nach der technischen Prüfung');
+  await fill(p, 'next', 'Freigabe');
+  await start();
+  assert.ok(await candidate(source).isDisabled());
+  await candidate(needed).click();
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('[name=next]').inputValue(), 'Freigabe');
+  assert.equal(await p.locator('.linked-task').count(), 0);
+  await start();
+  await candidate(needed).click();
+  await p.selectOption('#require-kind', 'column');
+  const review = await p.evaluate(() => board.columns[2].id);
+  await p.selectOption('#require-target', review);
+  await screenshot(p, 'v12-select');
+  await confirm();
+  assert.match(await p.locator('.linked-task').textContent(), /Wartet.*In Prüfung/);
+  assert.equal(await p.locator('[name=description]').inputValue(), 'Nach der technischen Prüfung');
+  await screenshot(p, 'v12-link');
+  await start();
+  assert.ok(await candidate(needed).isDisabled());
+  await p.locator('.picker-cancel').click();
+  await p.selectOption('[name=col]', { label: 'Erledigt' });
+  await submit(p);
+  await p.locator('.form-feedback').filter({ hasText: 'Wartet auf' }).waitFor();
+  await p.selectOption('[name=col]', review);
+  await submit(p);
+  await card(source).locator('.waiting').waitFor();
+  await card(needed).click();
+  await start();
+  assert.ok(await candidate(source).isDisabled());
+  assert.match(await candidate(source).getAttribute('title'), /Kreis/);
+  await p.locator('.picker-cancel').click();
+  await p.selectOption('[name=col]', review);
+  await submit(p);
+  assert.equal(await card(source).locator('.waiting').count(), 0);
+  await card(source).click();
+  await p.locator('.link-state.met').waitFor();
+  await p.locator('.edit-link').click();
+  assert.equal(await p.locator('#require-target').inputValue(), review);
+  await p.selectOption('#require-kind', 'board');
+  await p.selectOption('#require-target', { label: 'Brand Design' });
+  await confirm();
+  await submit(p);
+  await card(source).locator('.waiting').waitFor();
+  await card(needed).click();
+  await p.selectOption('[name=boardId]', { label: 'Brand Design' });
+  await submit(p);
+  assert.equal(await card(needed).count(), 0);
+  assert.equal(await card(source).locator('.waiting').count(), 0);
+  await p.reload();
+  await card(source).click();
+  await p.locator('.link-state.met').waitFor();
+  assert.match(await p.locator('.link-rule').textContent(), /Brand Design/);
+  await p.locator('.unlink').click();
+  await p.keyboard.press('Escape');
+  await p.getByText('Weiter bearbeiten').click();
+  await submit(p);
+  assert.deepEqual(
+    await p.evaluate(() => rows(board).find((x) => x.c.title === 'Startseite abstimmen').c.depends),
+    [],
+  );
+  assert.deepEqual(errors, []);
+});
+test('Abhängigkeiten · neue Karte, To-do-Liste, mobile Suche und Projektvorlage', async (t) => {
+  const p = await simulatedDesktop(t);
+  await act(p, 'add');
+  await fill(p, 'title', 'Neuer Entwurf');
+  await p.locator('.add-dependency').click();
+  await p.setViewportSize({ width: 390, height: 790 });
+  await p.getByLabel('Karten durchsuchen').fill('Wortmarke');
+  await p.locator('.picker-canvas .task').click();
+  await p.selectOption('#require-kind', 'board');
+  await p.selectOption('#require-target', { label: 'Redaktionsplan' });
+  await screenshot(p, 'v12-mobile');
+  assert.ok(await p.locator('.dependency-stage').evaluate((el) => el.scrollWidth === el.clientWidth));
+  await p.locator('.confirm-dependency').click();
+  await p.setViewportSize({ width: 1420, height: 940 });
+  await submit(p);
+  await p.locator('#canvas .waiting').waitFor();
+  const copy = await p.evaluate(() => {
+    const clone = remapProject(structuredClone(projectFor(board)));
+    const ref = projectRows(clone).find((x) => x.c.title === 'Wortmarke verfeinern').c;
+    const c = projectRows(clone).find((x) => x.c.title === 'Neuer Entwurf').c;
+    return c.depends[0] === ref.id && c.dependencyConditions[ref.id].target === clone.boards[2].id;
+  });
+  assert.equal(copy, true);
+  await createTodo(p, 'Liste mit Links');
+  await addTodo(p, 'Freigabe einholen');
+  await p.locator('.simple-title').first().click();
+  await p.locator('.add-dependency').click();
+  await p.locator('.picker-board').filter({ hasText: 'Website Relaunch' }).click();
+  await p.locator('.picker-canvas .task').filter({ hasText: 'SEO-Titel' }).click();
+  await p.locator('.confirm-dependency').click();
+  await submit(p);
+  await p.locator('.simple-title .waiting').waitFor();
+  await p.locator('.simple-check').first().click();
+  await p.getByText(/Zuerst erledigen/).waitFor();
+  assert.equal(await p.locator('.simple-done .simple-row').count(), 0);
+  assert.deepEqual(errors, []);
+});
+test('Hover in der Kopfzeile bewegt nur das Warp-Muster des Assistenten', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.goto(local);
+  await p.waitForSelector('.top-people');
+  await p.evaluate(async () => {
+    data.people = [{ ...data.people[0], photo: '' }];
+    renderHeader();
+    await document.fonts.ready;
+  });
+  const team = p.locator('.top-people');
+  const assistant = p.locator('.toptitle .echo');
+  const colors = () => team.locator('.avatar').evaluateAll((avatars) =>
+    avatars.map((el) => getComputedStyle(el).backgroundColor),
+  );
+  const warp = () => assistant.evaluate((el) => {
+    const arcs = getComputedStyle(el, '::before');
+    const grain = getComputedStyle(el, '::after');
+    return [arcs.backgroundImage, arcs.animationPlayState, grain.animationPlayState];
+  });
+  const teamBox = await team.boundingBox();
+  const assistantBox = await assistant.boundingBox();
+  const labelBox = await assistant.locator('span').boundingBox();
+  const initial = await colors();
+  assert.equal(initial.length, 2);
+  await team.locator('.add').hover();
+  await p.waitForTimeout(220);
+  assert.deepEqual(await team.boundingBox(), teamBox);
+  (await colors()).forEach((value, i) => assert.notEqual(value, initial[i]));
+  const [idle] = await warp();
+  await assistant.hover();
+  await p.waitForTimeout(240);
+  const [moving, arcs, grain] = await warp();
+  assert.equal(arcs, 'running');
+  assert.equal(grain, 'running');
+  assert.notEqual(moving, 'none');
+  assert.notEqual(moving, idle);
+  assert.deepEqual(await assistant.boundingBox(), assistantBox);
+  assert.deepEqual(await assistant.locator('span').boundingBox(), labelBox);
+  await p.mouse.move(1, 1);
+  await p.waitForTimeout(80);
+  const [paused] = await warp();
+  await p.waitForTimeout(150);
+  assert.deepEqual(await warp(), [paused, 'paused', 'paused']);
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await assistant.hover();
+  await p.waitForTimeout(200);
+  assert.equal((await warp())[0], idle);
+  assert.equal(await assistant.evaluate((el) => el.getAnimations({ subtree: true }).length), 0);
+  assert.deepEqual(await assistant.boundingBox(), assistantBox);
+  assert.deepEqual(errors, []);
+});

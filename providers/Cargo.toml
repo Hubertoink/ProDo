@@ -1,0 +1,10 @@
+[package]
+name = "providers"
+version = "0.5.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json","rustls-tls"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+base64 = "0.22"

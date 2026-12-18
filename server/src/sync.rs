@@ -1,0 +1,398 @@
+use super::*;
+use axum::extract::Query;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use deadpool_postgres::GenericClient;
+use std::collections::HashSet;
+const CONFLICT: ErrMsg = ErrMsg(StatusCode::CONFLICT, "Eine neuere Version liegt vor.");
+
+pub async fn seed<C: GenericClient>(db: &C, actor: &str, rev: i64) -> Res<()> {
+    let project = Uuid::new_v4().to_string();
+    let board = Uuid::new_v4().to_string();
+    let mut list = vec![
+        (
+            project.clone(),
+            project.clone(),
+            "project",
+            json!({"name":"Unser Projekt"}),
+        ),
+        (
+            board.clone(),
+            project.clone(),
+            "board",
+            json!({"name":"Aufgaben","theme":0,"favorite":false,"rules":[]}),
+        ),
+    ];
+    for (i, name) in ["Offen", "In Arbeit", "In Prüfung", "Erledigt"]
+        .iter()
+        .enumerate()
+    {
+        list.push((
+            Uuid::new_v4().to_string(),
+            board.clone(),
+            "column",
+            json!({"name":name,"color":i,"done":i==3}),
+        ));
+    }
+    for (i, (id, parent, kind, body)) in list.into_iter().enumerate() {
+        let pos = i as i64;
+        db.execute(
+            "INSERT INTO objects VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+            &[&id, &project, &parent, &kind, &pos, &body, &rev, &actor],
+        )
+        .await?;
+    }
+    Ok(())
+}
+#[derive(Deserialize)]
+pub struct Since {
+    since: Option<i64>,
+}
+pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Since>) -> Reply {
+    let mut db = app.db().await?;
+    let tx = db
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::RepeatableRead)
+        .read_only(true)
+        .start()
+        .await?;
+    let a = auth::actor(&tx, &h).await?;
+    let tick: i64 = tx.query_one("SELECT tick FROM clock", &[]).await?.get(0);
+    if s.since == Some(tick) {
+        return Ok(Json(json!({"tick":tick})));
+    }
+    let mut people = vec![];
+    for row in tx
+        .query(
+            "SELECT id,name,role,scope,active FROM accounts ORDER BY (id=$1) DESC,name,id",
+            &[&a.id],
+        )
+        .await?
+    {
+        let mut p = json!({"id":row.get::<_,String>(0),"name":row.get::<_,String>(1),"active":row.get::<_,bool>(4)});
+        if a.role == "admin" && !a.readonly {
+            p["role"] = json!(row.get::<_, String>(2));
+            p["scope"] = json!(row.get::<_, Option<String>>(3));
+        }
+        people.push(p);
+    }
+    let entries=tx.query("SELECT id,project,parent,kind,pos,body,rev FROM objects WHERE $1::text IS NULL OR project=$1 ORDER BY pos,id",&[&a.scope]).await?;
+    tx.commit().await?;
+    let mut items = Vec::new();
+    for row in entries {
+        let mut body: Value = row.get(5);
+        let kind: &str = row.get(3);
+        if kind == "card" {
+            if a.readonly {
+                body["image"] = json!("");
+                body["files"] = json!([]);
+            } else {
+                load_file(&app, &mut body["image"], true).await?;
+                if let Some(files) = body["files"].as_array_mut() {
+                    for f in files {
+                        load_file(&app, &mut f["data"], false).await?;
+                    }
+                }
+            }
+        }
+        items.push(json!({"id":row.get::<_,String>(0),"project":row.get::<_,String>(1),"parent":row.get::<_,String>(2),"kind":kind,"pos":row.get::<_,i64>(4),"body":body,"rev":row.get::<_,i64>(6)}));
+    }
+    Ok(Json(
+        json!({"tick":tick,"me":{"id":a.id,"role":a.role,"scope":a.scope},"people":people,"items":items}),
+    ))
+}
+async fn load_file(app: &App, v: &mut Value, image: bool) -> Res<()> {
+    if let Some(hash) = v.as_str().and_then(|s| s.strip_prefix("file:")) {
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(FAILED);
+        }
+        let bytes = tokio::fs::read(app.files.join(hash))
+            .await
+            .map_err(|_| FAILED)?;
+        let prefix = if image {
+            "data:image/webp;base64,"
+        } else {
+            "data:application/octet-stream;base64,"
+        };
+        *v = Value::String(format!("{}{}", prefix, STANDARD.encode(bytes)));
+    }
+    Ok(())
+}
+async fn store_file(app: &App, v: &mut Value, image: bool) -> Res<()> {
+    let text = v.as_str().ok_or(BAD)?;
+    if image
+        && matches!(
+            text,
+            "" | "assets/berglicht.jpg" | "assets/forma.svg" | "assets/type.svg"
+        )
+    {
+        return Ok(());
+    }
+    let prefix = if image {
+        "data:image/webp;base64,"
+    } else {
+        "data:application/octet-stream;base64,"
+    };
+    let bytes = STANDARD
+        .decode(text.strip_prefix(prefix).ok_or(BAD)?)
+        .map_err(|_| BAD)?;
+    if bytes.len() > 8 * 1024 * 1024 {
+        return Err(BAD);
+    }
+    let hash = digest(&bytes);
+    let path = app.files.join(&hash);
+    if !path.exists() {
+        let temp = app.files.join(secret());
+        tokio::fs::write(&temp, &bytes).await.map_err(|_| FAILED)?;
+        tokio::fs::rename(temp, path).await.map_err(|_| FAILED)?;
+    }
+    *v = Value::String(format!("file:{hash}"));
+    Ok(())
+}
+#[derive(Deserialize)]
+pub struct Entry {
+    id: String,
+    project: String,
+    parent: String,
+    kind: String,
+    pos: i64,
+    body: Value,
+    rev: i64,
+    #[serde(default)]
+    deleted: bool,
+}
+fn is_id(s: &str) -> bool {
+    Uuid::parse_str(s).is_ok_and(|id| id.to_string() == s)
+}
+fn valid_str(v: &Value, max: usize) -> bool {
+    v.as_str().is_some_and(|s| s.len() <= max)
+}
+fn strings(v: &Value) -> bool {
+    v.as_array()
+        .is_some_and(|arr| arr.iter().all(|x| x.as_str().is_some_and(is_id)))
+}
+fn valid_dependencies(card: &Value) -> bool {
+    if card.get("depends").is_some() && !strings(&card["depends"]) {
+        return false;
+    }
+    let Some(conditions) = card.get("dependencyConditions") else {
+        return true;
+    };
+    let Some(conditions) = conditions.as_object() else {
+        return false;
+    };
+    let ids: HashSet<_> = card["depends"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    conditions.iter().all(|(id, rule)| {
+        ids.contains(id.as_str())
+            && matches!(rule["kind"].as_str(), Some("board" | "column"))
+            && rule["target"].as_str().is_some_and(is_id)
+    })
+}
+fn date(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| {
+        s.is_empty()
+            || (s.len() == 10
+                && s.bytes().enumerate().all(|(i, b)| {
+                    if i == 4 || i == 7 {
+                        b == b'-'
+                    } else {
+                        b.is_ascii_digit()
+                    }
+                }))
+    })
+}
+fn valid_rule(r: &Value) -> bool {
+    if let Some(actions) = r["actions"].as_array() {
+        return r["id"].as_str().is_some_and(is_id)
+            && r["enabled"].is_boolean()
+            && valid_str(&r["name"], 320)
+            && matches!(
+                r["trigger"].as_str(),
+                Some(
+                    "enter"
+                        | "created"
+                        | "moved"
+                        | "completed"
+                        | "updated"
+                        | "checked"
+                        | "due"
+                        | "schedule"
+                        | "button"
+                        | "bulk"
+                )
+            )
+            && (1..=12).contains(&actions.len())
+            && actions.iter().all(|a| {
+                matches!(
+                    a["kind"].as_str(),
+                    Some(
+                        "assign"
+                            | "due"
+                            | "workdays"
+                            | "move"
+                            | "item"
+                            | "create"
+                            | "label"
+                            | "archive"
+                            | "sort"
+                    )
+                ) && valid_str(&a["value"], 960)
+            });
+    }
+    matches!(r["action"].as_str(), Some("assign" | "due" | "label"))
+        && valid_str(&r["value"], 100)
+        && r["to"].as_str().is_some_and(is_id)
+}
+pub(super) fn shape(kind: &str, v: &Value) -> bool {
+    if !v.is_object() || v.get("id").is_some() {
+        return false;
+    }
+    if kind != "card" && !valid_str(&v["name"], 400) {
+        return false;
+    }
+    match kind {
+        "project" => true,
+        "board" => {
+            (v.get("layout").is_none() || matches!(v["layout"].as_str(), Some("kanban" | "todo")))
+                && v["theme"].as_u64().is_some_and(|x| x < 6)
+                && v["rules"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().all(valid_rule))
+        }
+        "column" => v["color"].as_u64().is_some_and(|x| x < 6) && v["done"].is_boolean(),
+        "card" => {
+            valid_str(&v["title"], 1024)
+                && valid_str(&v["description"], 64000)
+                && valid_str(&v["result"], 64000)
+                && valid_str(&v["label"], 80)
+                && strings(&v["who"])
+                && valid_dependencies(v)
+                && date(&v["completed"])
+                && (v["due"].is_null() || date(&v["due"]))
+                && v["items"].as_array().is_some_and(|a| {
+                    a.iter()
+                        .all(|i| valid_str(&i["text"], 1000) && i["done"].is_boolean())
+                })
+                && v["comments"].as_array().is_some_and(|a| {
+                    a.iter().all(|c| {
+                        valid_str(&c["text"], 6000) && c["author"].as_str().is_some_and(is_id)
+                    })
+                })
+        }
+        _ => false,
+    }
+}
+pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec<Entry>>) -> Reply {
+    if entries.is_empty() || entries.len() > 10000 {
+        return Err(BAD);
+    }
+    let mut db = app.db().await?;
+    let tx = db.transaction().await?;
+    auth::lock(&tx).await?;
+    let a = auth::actor(&tx, &h).await?;
+    a.writer()?;
+    let rev = auth::tick(&tx).await?;
+    let mut ids = HashSet::new();
+    for mut item in entries {
+        if !is_id(&item.id)
+            || !is_id(&item.parent)
+            || !is_id(&item.project)
+            || !ids.insert(item.id.clone())
+        {
+            return Err(BAD);
+        }
+        if !a.allows(&item.project) {
+            return Err(FORBIDDEN);
+        }
+        let prev = tx
+            .query_opt(
+                "SELECT rev,project,kind,actor FROM objects WHERE id=$1",
+                &[&item.id],
+            )
+            .await?;
+        if let Some(r) = &prev {
+            if r.get::<_, &str>(1) != item.project || r.get::<_, &str>(2) != item.kind {
+                return Err(FORBIDDEN);
+            }
+            if item.deleted && item.kind != "column" && r.get::<_, &str>(3) != a.id {
+                return Err(FORBIDDEN);
+            }
+        }
+        if prev.map(|r| r.get::<_, i64>(0)).unwrap_or(0) != item.rev {
+            return Err(CONFLICT);
+        }
+        if item.deleted {
+            if item.rev == 0 {
+                return Err(BAD);
+            }
+            if item.kind == "project"
+                && (a.scope.is_some()
+                    || tx
+                        .query_opt(
+                            "SELECT 1 WHERE (SELECT count(*) FROM objects WHERE kind='project')<=1
+                 OR EXISTS(SELECT 1 FROM accounts WHERE scope=$1)
+                 OR EXISTS(SELECT 1 FROM invites WHERE scope=$1 AND expires>now())",
+                            &[&item.id],
+                        )
+                        .await?
+                        .is_some())
+            {
+                return Err(FORBIDDEN);
+            }
+            tx.execute("DELETE FROM objects WHERE id=$1", &[&item.id])
+                .await?;
+            continue;
+        }
+        if !shape(&item.kind, &item.body) {
+            return Err(BAD);
+        }
+        if item.kind == "card" {
+            store_file(&app, &mut item.body["image"], true).await?;
+            if !item.body["files"].is_null() {
+                let files = item.body["files"].as_array_mut().ok_or(BAD)?;
+                for f in files {
+                    if !valid_str(&f["name"], 512) {
+                        return Err(BAD);
+                    }
+                    store_file(&app, &mut f["data"], false).await?;
+                }
+            }
+        }
+        tx.execute("INSERT INTO objects VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET parent=$3,pos=$5,body=$6,rev=$7,actor=$8",
+            &[&item.id,&item.project,&item.parent,&item.kind,&item.pos,&item.body,&rev,&a.id]).await?;
+    }
+    // Validate the final hierarchy after the entire batch, including moves and deletes.
+    let broken=tx.query_opt("SELECT 1 FROM objects o LEFT JOIN objects p ON p.id=o.parent AND p.project=o.project
+        WHERE p.id IS NULL OR CASE o.kind
+          WHEN 'project' THEN o.id<>o.project OR o.parent<>o.id
+          WHEN 'board' THEN p.kind<>'project'
+          WHEN 'column' THEN p.kind<>'board'
+          WHEN 'card' THEN p.kind<>'column' ELSE true END
+          OR (o.kind IN ('project','board') AND NOT EXISTS (SELECT 1 FROM objects child WHERE child.parent=o.id AND child.id<>o.id))
+          OR (o.kind='board' AND o.body->>'layout'='todo' AND NOT (
+            SELECT COUNT(*)=2 AND COUNT(DISTINCT child.body->>'done')=2
+            FROM objects child WHERE child.parent=o.id AND child.kind='column'
+          )) LIMIT 1",&[]).await?;
+    if broken.is_some() {
+        return Err(BAD);
+    }
+    // Validate relationships after all cards have been placed, including new
+    // projects copied from templates where targets can follow the source.
+    let invalid = tx.query_opt(
+        "SELECT 1 FROM objects o
+         CROSS JOIN LATERAL jsonb_each(CASE WHEN o.kind='card' THEN o.body->'dependencyConditions' END) AS rule
+         LEFT JOIN objects c ON c.id=rule.key AND c.kind='card' AND c.project=o.project
+         LEFT JOIN objects t ON t.id=rule.value->>'target' AND t.kind=rule.value->>'kind' AND t.project=o.project
+         WHERE o.kind='card' AND (c.id IS NULL OR c.id=o.id OR t.id IS NULL) LIMIT 1", &[]
+    ).await?;
+    if invalid.is_some() {
+        return Err(BAD);
+    }
+    tx.commit().await?;
+    app.changed();
+    Ok(Json(json!({"tick":rev})))
+}
