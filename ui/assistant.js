@@ -53,7 +53,7 @@ function aiContext(scope) {
     today: wallClock(),
     scope,
     allowProject: !team?.me.scope,
-    labels: Object.keys(labels),
+    labels: [...new Set(allowed.projects.flatMap(labelNames))],
     people: data.people.filter((p) => p.active !== false).map(({ id, name }) => ({ id, name })),
     me: data.people[0].id,
     board: brief(board),
@@ -172,8 +172,9 @@ function compilePlan(actions, scope) {
     requirePlan(/^\d{4}-\d\d-\d\d$/.test(s) && Flow.stamp(s, 0) === s, 'Ungültiges Datum');
     return s;
   };
-  const label = (s) => {
-    requirePlan(!s || Object.hasOwn(labels, s), 'Unbekanntes Label');
+  const label = (s, b) => {
+    const project = copy.projects.find((p) => p.boards.includes(b));
+    requirePlan(!s || labelNames(project).includes(s), 'Unbekanntes Label');
     return s || '';
   };
   const ref = (key, kind) => find(key, kind).obj.id;
@@ -235,7 +236,7 @@ function compilePlan(actions, scope) {
         const { obj: k, b } = find(a.column, 'column');
         const c = card(
           text(a.title, 240),
-          label(a.label),
+          label(a.label, b),
           [...new Set((a.who || []).map(member))],
           date(a.due),
           a.description ? text(a.description, 16000) : '',
@@ -302,7 +303,8 @@ function compilePlan(actions, scope) {
         line = fields[a.field] + ' · ' + c.title;
         detail = v || 'Entfernen';
         if (['description', 'result'].includes(a.field)) c[a.field] = v;
-        if (a.field === 'label') c.label = label(v);
+        if (a.field === 'description') delete c.descriptionStyle;
+        if (a.field === 'label') c.label = label(v, find(a.card, 'card').b);
         if (a.field === 'due') c.due = date(v);
         if (['assign', 'unassign'].includes(a.field)) {
           member(v);
@@ -345,11 +347,11 @@ function compilePlan(actions, scope) {
           to: a.to ? ref(a.to, 'column') : '',
           condition: a.condition || '',
           person: a.person || '',
-          label: label(a.label),
+          label: label(a.label, b),
           actions: a.steps.map((step) => {
             const entry = { kind: step.kind, value: step.value };
             if (step.kind === 'move') entry.value = ref(step.value, 'column');
-            if (step.kind === 'label') entry.value = label(step.value);
+            if (step.kind === 'label') entry.value = label(step.value, b);
             if (step.kind === 'create') {
               entry.dest = ref(step.dest, 'column');
               entry.owner = step.owner || '';

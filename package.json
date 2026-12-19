@@ -1,21 +1,22 @@
 {
   "name": "prodo",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "scripts": {
-    "build": "tsc --noEmit && esbuild client/widgets.tsx --bundle --minify --legal-comments=linked --target=es2021 --outfile=ui/widgets.js",
+    "build": "tsc --noEmit && esbuild client/widgets.tsx --bundle --minify --legal-comments=linked --target=es2021 --outfile=ui/widgets.js && node tools/widget-licenses.mjs",
     "test": "node --test --test-concurrency=1 tests/*.test.cjs"
   },
   "dependencies": {
+    "quill": "2.0.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
-    "esbuild": "^0.27.0",
-    "typescript": "^5.9.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "esbuild": "^0.27.0",
     "playwright-core": "1.64.0",
-    "prettier": "^3.6.2"
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.0"
   }
 }

@@ -9,7 +9,27 @@
       }
       throw Error(selector + ' fehlt. ' + document.body.innerText.slice(0, 250));
     };
+    const lane = await wait('.lane');
+    const titles = () => Array.from(document.querySelectorAll('.lane:first-child .task strong'), (el) => el.textContent);
+    const original = titles();
+    lane.querySelector('[data-act=col-menu]').click();
+    (await wait('#menu [title="Spalte sortieren"]')).click();
+    if ((await wait('#menu .sort-scope')).value !== lane.dataset.col) throw Error('Spaltenauswahl');
+    (await wait('#menu [title="Titel A–Z"]')).click();
+    if (JSON.stringify(titles()) !== JSON.stringify([...original].sort((a, b) => a.localeCompare(b, 'de'))))
+      throw Error('Spaltensortierung');
+    (await wait('.lane .sort-override')).click();
+    await wait('#menu [aria-pressed=true][aria-label="Titel A–Z"]');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    (await wait('[data-act=undo]')).click();
     (await wait('.task')).click();
+    (await wait('[data-tool=label]')).click();
+    (await wait('.label-editor summary')).click();
+    (await wait('.new-label-name')).value = 'Windows-Testlabel';
+    (await wait('.label-create button')).click();
+    const description = await wait('.description-editor .ql-editor');
+    description.focus();
+    (await wait('[data-format=header]')).click();
     (await wait('.cv-add')).click();
     const shortLink = 'https://canva.link/abc123xyz98765';
     (await wait('.cv-manual-body input')).value = shortLink;
@@ -53,6 +73,9 @@
     if (
       snapshot.revision < 2 ||
       !snapshot.data.includes('Windows-Test') ||
+      !snapshot.data.includes('Windows-Testlabel') ||
+      !snapshot.data.includes('customLabels') ||
+      !snapshot.data.includes('descriptionStyle') ||
       !snapshot.data.includes(shortLink) ||
       !snapshot.data.includes('Bitte Datum prüfen') ||
       !snapshot.data.includes('dependencyConditions')
@@ -87,7 +110,7 @@
     (await wait('[data-act=overview]')).click();
     await wait('.metrics');
     await send(
-      'OK · Native WebView2, Canva-Miniatur, Kartenschutz, Abhängigkeit, SQLite-IPC, Kalender, To-do-Liste, Workflow, Übersicht',
+      'OK · Native WebView2, Spaltensortierung, Canva-Miniatur, Label, formatierte Beschreibung, Kartenschutz, Abhängigkeit, SQLite-IPC, Kalender, To-do-Liste, Workflow, Übersicht',
     );
   } catch (e) {
     await send(String(e));

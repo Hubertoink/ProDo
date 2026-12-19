@@ -139,6 +139,7 @@ function saveProjectTemplate(p) {
     'Vorlage speichern',
     (fd) => {
       const template = { name: fd.get('label').trim(), id: uid(), boards: structuredClone(p.boards) };
+      if (p.customLabels) template.customLabels = structuredClone(p.customLabels);
       for (const b of template.boards) {
         delete b.runLog;
         b.favorite = false;
@@ -148,6 +149,7 @@ function saveProjectTemplate(p) {
             .filter((c) => !c.archived)
             .map((c) => ({
               ...card(c.title, c.label, c.who, null, c.description),
+              descriptionStyle: c.descriptionStyle,
               id: c.id,
               items: c.items.map((i) => ({ text: i.text, done: false })),
               depends: c.depends || [],

@@ -51,7 +51,7 @@ PRODO_IMAGE=ghcr.io/hubertoink/prodo:latest
 PRODO_BACKUP_IMAGE=ghcr.io/hubertoink/prodo-backup:latest
 ```
 
-Starte den Deploy nach dem erfolgreichen Abschluss des Release-Workflows. Lasse beide Images neu abrufen und die Dienste mit den aktualisierten Images ersetzen. Ein geänderter Tag allein aktualisiert keine laufenden Container. Für eine feste Version ersetze `latest` bei beiden Images durch dieselbe Versionsnummer, etwa `1.6.0`, oder die vollständige Commit-ID.
+Starte den Deploy nach dem erfolgreichen Abschluss des Release-Workflows. Lasse beide Images neu abrufen und die Dienste mit den aktualisierten Images ersetzen. Ein geänderter Tag allein aktualisiert keine laufenden Container. Für eine feste Version ersetze `latest` bei beiden Images durch dieselbe Versionsnummer, etwa `1.6.1`, oder die vollständige Commit-ID.
 
 1. Hinterlege einen Lesezugang für `ghcr.io` in den Registry-Einstellungen des Mittwald-Projekts. Verwende einen eigenen Stack.
 2. Erzeuge für die erste Installation mit `node tools/init-env.mjs` eine separate Konfiguration in einer frischen Kopie. Bewahre die Werte außerhalb des Repositories auf. `POSTGRES_PASSWORD` ist ein zufälliges Hex-Passwort. `PRODO_SETUP_TOKEN` ist der davon unabhängige Code für das erste Admin-Konto. Die Schlüssel für OpenAI und Bildersuche können leer bleiben.

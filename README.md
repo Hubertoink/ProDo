@@ -1,14 +1,20 @@
 # ProDo · ProjectDocumentation
 
-ProDo 1.6.0 für Windows und Linux. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
+ProDo 1.6.1 für Windows und Linux. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
 
 ## Start
+
+Unter **Sortieren → Board-Standard** legst du die Reihenfolge für das Board fest. Neue Karten werden automatisch einsortiert. Über **⋯ → Spalte sortieren** wählst du eine eigene Reihenfolge. Nur dann erscheint ein violettes Sortiersymbol in der Spalte. Klicke darauf und wähle den mit **Board** markierten Eintrag, um wieder dem Standard zu folgen. **Manuell** zeigt die gespeicherte Reihenfolge. Wenn du eine Karte innerhalb einer sortierten Spalte verschiebst, übernimmt diese Spalte die sichtbare Reihenfolge und wechselt auf manuell. **Strg+Z** macht die Änderung rückgängig.
+
+Bei Karten mit Titelbild sitzt das Label oben rechts auf dem Bild. Unter dem Titel zeigt das Board bis zu zwei Zeilen der Beschreibung. Im Editor kannst du Überschriften, Aufzählungen, nummerierte Listen, Fett, Kursiv, Unterstreichung und Durchstreichung verwenden. Suche und Export verwenden weiterhin den Klartext.
+
+Auf Kanban-Karten findest du unter **Spalte** eine Leiste für Label, Fälligkeit, Titelbild, Canva und Anhänge. Unter **Label → Neues Label** kannst du einen Namen und eine Farbe wählen. Beim Speichern der Karte wird das Label für alle Boards des Projekts verfügbar. Die Bildersuche über Pexafy und Pexels findest du unter **Titelbild**.
 
 Mit [Canva in ProDo](docs/Canva.md) verknüpfst du Designs mit Karten und To-dos. Für Links, Vorschauen und Rückmeldungen brauchst du keinen eigenen API-Schlüssel. Die persönliche Designsuche erfordert eine eingerichtete Canva-App auf dem Teamserver.
 
 ProDo prüft beim Desktop-Start im Hintergrund das öffentliche GitHub-Release. **Einstellungen → Nach Updates suchen** prüft manuell. Ein Klick auf den Hinweis zeigt Änderungen und Installationsoptionen. **Später erinnern** blendet diese Version für 24 Stunden aus. Windows und AppImage laden nach Bestätigung das signierte Paket und starten neu. Unter Arch steuert pacman die Installation. Browser und Docker werden vom Betreiber aktualisiert.
 
-Für **Omarchy und Arch Linux** findest du im [Release](https://github.com/Hubertoink/ProDo/releases/tag/v1.6.0) das Paket für x86_64. Die [Linux-Anleitung](docs/Linux.md) erklärt Installation, Datenordner und MCP.
+Für **Omarchy und Arch Linux** findest du im [Release](https://github.com/Hubertoink/ProDo/releases/tag/v1.6.1) das Paket für x86_64. Die [Linux-Anleitung](docs/Linux.md) erklärt Installation, Datenordner und MCP.
 
 Lade im [aktuellen Release](https://github.com/Hubertoink/ProDo/releases/latest) das **Setup für Windows x64** herunter. Es installiert ProDo für dein Windows-Konto und legt eine Verknüpfung im Startmenü an. Falls WebView2 fehlt, benötigt das Setup zum Nachladen eine Internetverbindung. Bei der Deinstallation bleiben lokale Projekte erhalten.
 

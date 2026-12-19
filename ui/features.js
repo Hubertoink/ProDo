@@ -4,8 +4,7 @@ const keyStorageHint = navigator.platform.startsWith('Linux')
   : 'Windows speichert persönliche Schlüssel in der Anmeldeinformationsverwaltung.';
 let calendarMonth;
 function calendarView() {
-  const cards = rows(board)
-    .filter(({ c }) => visible(c) && c.due)
+  const cards = orderedRows(board, (c) => visible(c) && c.due)
     .map(({ col, c }) => ({
       id: c.id,
       title: c.title,
@@ -445,11 +444,12 @@ async function prepareImage(file) {
   img.close();
   return out.toDataURL('image/webp', 0.86);
 }
-function extras(form, draft, showImage) {
+function extras(form, draft, showImage, updateTools) {
   draft.files ??= [];
   const fileInput = $('#attach', form),
     list = $('#attached', form);
   function paintFiles() {
+    updateTools();
     list.innerHTML = draft.files
       .map(
         (f) =>

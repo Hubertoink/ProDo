@@ -62,7 +62,7 @@ function renderArchive() {
         ${c.image ? `<img loading="lazy" src="${esc(c.image)}" alt="">` : ''}
         <span class="archive-body">
           <small>${archiveLocation(row)}</small>
-          <span class="archive-title"><strong>${esc(c.title)}</strong>${labelTag(c.label)}</span>
+          <span class="archive-title"><strong>${esc(c.title)}</strong>${labelTag(c.label, row.b)}</span>
           ${snippet ? `<span class="archive-snippet">${esc(snippet.slice(0, 360))}</span>` : ''}
           <span class="archive-info">${meta(c)}
             ${c.archivedAt ? `<small>Archiviert am ${archiveDate(c.archivedAt)}</small>` : ''}
@@ -82,10 +82,10 @@ function archivedDetails(row) {
     .filter(([, value]) => value).map(([label, date]) => label + ' am ' + archiveDate(date)).join(' · ');
   const form = panel('Archivierte Karte', `
     <div><p class="hint">${archiveLocation(row)}</p><h2>${esc(c.title)}</h2>
-      ${labelTag(c.label)}${dates ? `<p class="hint">${dates}</p>` : ''}</div>
+      ${labelTag(c.label, row.b)}${dates ? `<p class="hint">${dates}</p>` : ''}</div>
     ${c.image ? `<div id="imagebox"><img src="${esc(c.image)}" alt="Titelbild">${c.credit ? photoCredit(c.credit) : ''}</div>` : ''}
     ${section('Zuständig', c.who.map((id) => `<div class="line">${face(person(id))}${esc(person(id).name)}</div>`).join(''))}
-    ${section('Beschreibung', text(c.description))}
+    ${section('Beschreibung', c.description ? '<div class="description-editor"></div>' : '')}
     <div class="cv-section"></div>
     ${section('Checkliste', c.items.map((item) => `<div class="line">${icon(item.done ? 'CheckSquare' : 'Square', 16)}
       <span>${esc(item.text)}</span></div>`).join(''))}
@@ -100,6 +100,7 @@ function archivedDetails(row) {
     ${section('Kommentare', c.comments.map((o) => `<div class="comment">${face(person(o.author))}<div><b>${esc(person(o.author).name)}</b>${text(o.text)}</div></div>`).join(''))}
   `, '', null, 'drawer archive-details');
   bindCanva(form, c, true);
+  bindDescription(form, c, true);
   for (const [i, button] of $$('.archive-file', form).entries()) {
     button.onclick = () => downloadFile(c.files[i].name, c.files[i].data);
   }

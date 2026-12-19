@@ -23,6 +23,14 @@ const labels = {
   SEO: ['#fff1c8', '#8e661d'],
   Organisation: ['#e9ecf4', '#536282'],
 };
+function projectLabels(p) {
+  if (!Array.isArray(p?.customLabels)) return [];
+  return p.customLabels.filter((l) => typeof l?.name === 'string' && l.name.trim() &&
+    typeof l.color === 'string' && /^#[0-9a-f]{6}$/i.test(l.color));
+}
+function labelNames(p) {
+  return [...Object.keys(labels), ...projectLabels(p).map(l => l.name)];
+}
 function column(name, color, done = false) {
   return { id: uid(), name, color, done, cards: [] };
 }
@@ -246,7 +254,41 @@ function assigned() {
     .filter(({ c }) => c.who.includes(data.people[0].id));
 }
 function dueOrder(a, b) {
-  return (a.due || '9999').localeCompare(b.due || '9999');
+  return Number(!a.due) - Number(!b.due) || (a.due || '').localeCompare(b.due || '');
+}
+const cardSorts = {
+  due: { name: 'Nach Fälligkeit', icon: 'Calendar', compare: dueOrder },
+  title: { name: 'Titel A–Z', icon: 'ArrowDownAZ', compare: (a, b) => a.title.localeCompare(b.title, 'de') },
+  label: {
+    name: 'Nach Label',
+    icon: 'Tag',
+    compare: (a, b) => Number(!a.label) - Number(!b.label) || (a.label || '').localeCompare(b.label || '', 'de'),
+  },
+  manual: { name: 'Manuell', icon: 'GripVertical' },
+};
+function sortKey(b, col) {
+  for (const key of [col?.sortBy, b.sortBy])
+    if (typeof key === 'string' && Object.hasOwn(cardSorts, key)) return key;
+  return 'manual';
+}
+function setCardSort(b, col, key) {
+  if (col) {
+    if (key === sortKey(b)) delete col.sortBy;
+    else col.sortBy = key;
+    return;
+  }
+  if (key === 'manual') delete b.sortBy;
+  else b.sortBy = key;
+  for (const lane of b.columns) if (lane.sortBy === key) delete lane.sortBy;
+}
+// Sorting is a view over the saved manual order, including for newly synced cards.
+function orderedCards(b, col, include) {
+  const cards = col.cards.filter(include);
+  const compare = cardSorts[sortKey(b, col)].compare;
+  return compare ? cards.sort(compare) : cards;
+}
+function orderedRows(b, include) {
+  return b.columns.flatMap((col) => orderedCards(b, col, include).map((c) => ({ b, col, c })));
 }
 function moveCard(b, c, from, to, before = null) {
   if (before === c) return;

@@ -1,0 +1,323 @@
+.card-tools {
+  position: relative;
+  margin-top: -9px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+.tool-row {
+  display: flex;
+  padding: 3px;
+  gap: 3px;
+  background: #f7f6fc;
+  border: 1px solid #eeecf6;
+  border-radius: 12px;
+}
+.card-tool {
+  position: relative;
+  width: 37px;
+  height: 33px;
+  padding: 0;
+  border-radius: 8px;
+  color: #66637a;
+  transition:
+    background-color 140ms,
+    color 140ms,
+    box-shadow 140ms;
+}
+.card-tool:hover,
+.card-tool:focus-visible {
+  color: var(--accent);
+  background: #ece9fa;
+}
+.card-tool.has-value {
+  color: var(--accent);
+}
+.card-tool[aria-expanded='true'] {
+  background: white;
+  color: var(--accent);
+  box-shadow:
+    0 1px 5px #3120631d,
+    0 0 0 1px #e6e1f9;
+}
+.card-tool[data-count]::after {
+  content: attr(data-count);
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  font-size: 10px;
+  font-weight: 650;
+  min-width: 14px;
+  padding: 1px 3px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: white;
+}
+.tool-tip {
+  pointer-events: none;
+  opacity: 0;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: white;
+  border-radius: 7px;
+  background: #39374e;
+  padding: 4px 8px;
+  transition: opacity 0.13s;
+}
+.card-tool:first-child .tool-tip {
+  left: 0;
+  transform: none;
+}
+.card-tool:is(:focus-visible, :hover):not([aria-expanded='true']) .tool-tip {
+  opacity: 1;
+  transition-delay: 300ms;
+}
+.tool-values:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.tool-values:empty,
+.card-tools:has(.tool-row[hidden]):has(.tool-values:empty),
+.card-tools ~ .cv-section:not(:has(.cv-design, .cv-message:not([hidden]))) {
+  display: none;
+}
+.tool-values button {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  font-size: 12px;
+  color: #68647b;
+  gap: 4px;
+}
+.tool-values button[data-edit='due'] {
+  padding: 4px;
+}
+.tag {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.custom-tag {
+  color: #302d42;
+  background: color-mix(in srgb, var(--label-color) 16%, white);
+  gap: 6px;
+}
+.custom-tag i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--label-color);
+  box-shadow: inset 0 0 0 1px #28264018;
+}
+.tool-pane {
+  overflow-anchor: none;
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  top: calc(100% + 7px);
+  width: min(312px, 100%);
+  max-height: min(480px, 58dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scroll-margin: 10px;
+  padding: 13px;
+  background: white;
+  border-radius: 15px;
+  border: 1px solid #e6e3f2;
+  box-shadow:
+    0 12px 36px #3020581c,
+    0 3px 8px #30205809;
+  font-size: 13px;
+  animation: tool-show 0.15s var(--ease);
+}
+@keyframes tool-show {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.tool-head,
+.label-create {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.tool-head {
+  margin: -5px -5px 7px 2px;
+}
+.tool-head b {
+  font-weight: 650;
+  font-size: 14px;
+}
+#tool-cover,
+#tool-canva {
+  width: 100%;
+}
+#tool-cover .cover-add {
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 13px;
+}
+#tool-canva .cv-picker {
+  padding: 0;
+  border: 0;
+  background: white;
+  gap: 8px;
+}
+#tool-canva .cv-message {
+  margin: 8px 0 0;
+}
+#tool-canva .cv-manual-body {
+  gap: 9px;
+}
+#tool-canva small {
+  color: var(--muted);
+}
+.label-list {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 218px;
+  overflow: auto;
+  scrollbar-width: thin;
+  gap: 2px;
+}
+.label-list button {
+  justify-content: space-between;
+  padding: 5px 7px;
+  min-height: 32px;
+  color: #6b687b;
+}
+.label-list [aria-pressed='true'] {
+  color: var(--accent);
+  background: #f6f4ff;
+}
+.label-list .tag,
+.label-create .tag {
+  font-size: 12px;
+}
+.label-editor {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.label-editor summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 6px;
+}
+.label-editor[open] summary {
+  margin-bottom: 5px;
+}
+.label-editor[open] summary svg {
+  transform: rotate(45deg);
+}
+#tool-label:has(.label-editor[open]) .label-list {
+  display: none;
+}
+.label-colors {
+  margin: 12px 1px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.label-colors button,
+.label-colors input {
+  border-radius: 50%;
+  width: 23px;
+  height: 23px;
+  min-height: 0;
+  padding: 0;
+  color: white;
+  cursor: pointer;
+  border: 0;
+}
+.label-colors button[aria-pressed='false'] svg {
+  visibility: hidden;
+}
+.label-colors [aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px white,
+    0 0 0 3px #bab6cf;
+}
+.label-colors input {
+  background: conic-gradient(#ff7396, #fed46e, #44cda2, #4489fe, #9856e1, #ff7396);
+}
+.label-colors input::-webkit-color-swatch-wrapper {
+  padding: 4px;
+}
+.label-colors input::-webkit-color-swatch {
+  border-radius: 50%;
+  border: 2px solid white;
+}
+.label-create > span {
+  min-width: 0;
+}
+.label-error:not(:empty) {
+  display: block;
+  margin-top: 8px;
+  color: #a93250;
+}
+.tool-pane .plain {
+  min-height: 34px;
+  background: #f6f3ff;
+  color: var(--accent);
+  border: 0;
+}
+.tool-pane .plain:hover {
+  background: #ece7ff;
+}
+.date-quick {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.date-quick button {
+  font-size: 12px;
+  flex: 1;
+  background: #f7f6fb;
+  min-height: 32px;
+  color: #625f75;
+  padding: 5px;
+}
+.date-quick button:hover {
+  color: var(--accent);
+  background: #ede8ff;
+}
+@media (max-width: 480px) {
+  .card-tool {
+    width: 40px;
+    height: 37px;
+  }
+  .label-colors {
+    gap: 10px;
+  }
+  .label-colors button,
+  .label-colors input {
+    width: 26px;
+    height: 26px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tool-pane {
+    animation: none;
+  }
+}

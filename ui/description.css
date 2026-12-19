@@ -1,0 +1,143 @@
+.description-head,
+.description-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.description-head {
+  justify-content: space-between;
+  column-gap: 8px;
+  color: #6a697c;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-top: -5px;
+}
+.description-actions button {
+  width: 28px;
+  height: 27px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 580;
+}
+.description-actions button:hover,
+.description-actions button[aria-pressed='true'] {
+  color: var(--accent);
+  background: #eeeafe;
+}
+.description-actions [data-format='header'] {
+  font-weight: 700;
+}
+.description-actions [data-format='bold'] {
+  font-weight: 850;
+}
+.description-actions [data-format='italic'] {
+  font:
+    italic 650 16px Georgia,
+    serif;
+}
+.description-actions [data-format='underline'] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.description-actions [data-format='strike'] {
+  text-decoration: line-through;
+}
+.description-error {
+  color: #ac3654;
+}
+.description-editor {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  line-height: 1.5;
+}
+.description-field .description-editor {
+  border-radius: 9px;
+  border: 1px solid #dfdfea;
+}
+.description-field .description-editor:focus-within {
+  outline: 2px solid #9875f3;
+  outline-offset: 2px;
+}
+.description-field .ql-editor {
+  min-height: 80px;
+  padding: 10px 11px;
+  max-height: max(160px, 40dvh);
+  overflow: auto;
+  resize: vertical;
+  scrollbar-width: thin;
+}
+.ql-editor {
+  position: relative;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  tab-size: 4;
+  counter-reset: step;
+}
+.ql-editor.ql-blank::before {
+  content: attr(data-placeholder);
+  pointer-events: none;
+  position: absolute;
+  color: #9592a3;
+}
+.ql-clipboard {
+  position: absolute;
+  left: -100000px;
+  top: 50%;
+  height: 1px;
+  overflow: hidden;
+}
+.ql-editor .ql-ui {
+  display: none;
+}
+.ql-editor :is(p, ol, li, h1, h2, h3, h4, h5, h6) {
+  padding: 0;
+  margin: 0;
+  line-height: 1.5;
+  counter-reset: none;
+}
+.ql-editor :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 17px;
+  font-weight: 710;
+  line-height: 1.42;
+  letter-spacing: -0.3px;
+  margin: 7px 0 3px;
+}
+.ql-editor > :first-child {
+  margin-top: 0;
+}
+.ql-editor ol {
+  padding-left: 1.6em;
+  counter-reset: step;
+}
+.ql-editor li {
+  list-style: none;
+  position: relative;
+}
+.ql-editor li::before {
+  content: '•';
+  position: absolute;
+  right: calc(100% + 0.55em);
+  color: #67647c;
+  pointer-events: none;
+}
+.ql-editor li[data-list='ordered'] {
+  counter-increment: step;
+}
+.ql-editor li[data-list='ordered']::before {
+  content: counter(step) '.';
+}
+.ql-editor li[data-list='bullet'] {
+  counter-reset: step;
+}
+@media (max-width: 390px) {
+  .description-actions {
+    gap: 1px;
+  }
+  .description-actions button {
+    width: 25px;
+  }
+}

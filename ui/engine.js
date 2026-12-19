@@ -71,7 +71,7 @@ const Flow = (() => {
         return 'Ungültige Aktion.';
       if (['label', 'item', 'create'].includes(a.kind) && !a.value.trim())
         return 'Bitte eine Bezeichnung eingeben.';
-      if (a.kind === 'label' && a.value.length > 20) return 'Label ist zu lang.';
+      if (a.kind === 'label' && a.value.length > 32) return 'Label ist zu lang.';
       if ((a.kind === 'move' && !col(b, a.value)) || (a.kind === 'create' && !col(b, a.dest)))
         return 'Zielspalte fehlt.';
       if ((a.kind === 'assign' && !users.includes(a.value)) || (a.owner && !users.includes(a.owner)))

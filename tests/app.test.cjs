@@ -11,7 +11,8 @@ const act = (page, action) =>
     .locator('[data-act="' + action + '"]')
     .first()
     .click();
-const fill = (page, field, value) => page.locator('dialog [name="' + field + '"]').fill(value);
+const fill = (page, field, value) =>
+  page.locator(field === 'description' ? 'dialog .description-editor .ql-editor' : 'dialog [name="' + field + '"]').fill(value);
 const submit = (p) => p.locator('dialog [type=submit]').click();
 const errors = [];
 async function tab(b, p) {
@@ -27,6 +28,125 @@ async function screenshot(p, name) {
   await p.waitForTimeout(300);
   await p.screenshot({ path: 'target/' + name + '.png' });
 }
+test('Spalten einzeln sortieren, rückgängig machen und die Reihenfolge speichern', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const p = await tab(browser);
+  await p.goto(local);
+  await p.locator('.lane').first().waitFor();
+  const titles = () => p.locator('.lane').evaluateAll((lanes) =>
+    lanes.map((lane) => Array.from(lane.querySelectorAll('.task strong'), (el) => el.textContent)),
+  );
+  const initial = await titles();
+  const menu = p.locator('#menu');
+  const choose = (name) => menu.getByRole('button', { name, exact: true }).click();
+  const scope = menu.getByRole('combobox');
+  const active = menu.locator('.sort-choice[aria-pressed=true]');
+  const indicator = p.locator('.lane .sort-override');
+  assert.equal(await indicator.count(), 0);
+  const column = p.locator('[data-act=col-menu]').nth(1);
+  await column.click();
+  await choose('Spalte sortieren');
+  assert.equal(await scope.locator('option:checked').innerText(), 'In Arbeit');
+  await choose('Titel A–Z');
+  const expected = structuredClone(initial);
+  const byTitle = (a, b) => a.localeCompare(b, 'de');
+  expected[1].sort(byTitle);
+  assert.notDeepEqual(initial, expected);
+  assert.deepEqual(await titles(), expected);
+  assert.equal(await indicator.count(), 1);
+  assert.match(await indicator.getAttribute('title'), /Titel A–Z/);
+  await p.keyboard.press('Control+z');
+  assert.deepEqual(await titles(), initial);
+  assert.equal(await indicator.count(), 0);
+
+  await act(p, 'sort');
+  assert.equal(await scope.inputValue(), '');
+  await scope.selectOption({ label: 'Offen' });
+  await choose('Nach Fälligkeit');
+  await p.evaluate(() => queue);
+  await p.reload();
+  await p.locator('.lane').first().waitFor();
+  const due = structuredClone(initial);
+  due[0] = [initial[0][1], initial[0][0], initial[0][2]];
+  assert.deepEqual(await titles(), due);
+  assert.equal(await indicator.count(), 1);
+  await act(p, 'sort');
+  assert.equal(await active.getAttribute('aria-label'), 'Manuell');
+  await choose('Titel A–Z');
+  assert.deepEqual(await titles(), due.map((lane, i) => i ? [...lane].sort(byTitle) : lane));
+  await indicator.click();
+  assert.equal(await active.getAttribute('aria-label'), 'Nach Fälligkeit');
+  assert.equal(await menu.locator('.sort-default:visible').locator('..').getAttribute('aria-label'), 'Titel A–Z');
+  await scope.selectOption('');
+  assert.equal(await active.getAttribute('aria-label'), 'Titel A–Z');
+  await scope.selectOption({ label: 'Offen' });
+  await choose('Titel A–Z');
+  assert.equal(await indicator.count(), 0);
+  assert.deepEqual(await titles(), initial.map((lane) => [...lane].sort(byTitle)));
+  await p.setViewportSize({ width: 360, height: 720 });
+  await column.scrollIntoViewIfNeeded();
+  await p.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await column.click();
+  await choose('Spalte sortieren');
+  const box = await menu.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 360);
+  await scope.focus();
+  await p.keyboard.press('Escape');
+  assert.ok(await menu.isHidden());
+  await p.evaluate(() => {
+    board.columns[1].cards = [
+      card('Ohne Label'),
+      { ...card('Archiv'), archived: true },
+      card('Zweiter Bereich', 'Konzept'),
+      card('Erste Karte', 'Design'),
+      card('Weitere Karte', 'Design'),
+    ];
+    renderCanvas();
+  });
+  await column.click();
+  await choose('Spalte sortieren');
+  await choose('Nach Label');
+  assert.deepEqual((await titles())[1], ['Erste Karte', 'Weitere Karte', 'Zweiter Bereich', 'Ohne Label']);
+  assert.equal(await p.evaluate(() => board.columns[1].cards[1].title), 'Archiv');
+  await indicator.click();
+  await scope.selectOption('');
+  await choose('Nach Label');
+  assert.equal(await indicator.count(), 0);
+  await act(p, 'sort');
+  await choose('Manuell');
+  assert.equal(await indicator.count(), 0);
+  assert.deepEqual((await titles())[1], ['Ohne Label', 'Zweiter Bereich', 'Erste Karte', 'Weitere Karte']);
+  assert.deepEqual(errors, []);
+});
+test('Board-Standard sortiert neue Karten, manuelles Ziehen weicht nur in der Zielspalte ab', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const p = await tab(browser);
+  await p.goto(local);
+  const lane = p.locator('.lane').first();
+  const cards = lane.locator('.task');
+  const indicator = lane.locator('.sort-override');
+  await act(p, 'sort');
+  await p.getByRole('button', { name: 'Titel A–Z', exact: true }).click();
+  await act(p, 'add');
+  await fill(p, 'title', 'AAA');
+  await submit(p);
+  assert.equal(await cards.first().locator('strong').innerText(), 'AAA');
+  await p.evaluate(() => queue);
+  await p.reload();
+  await act(p, 'sort');
+  assert.equal(await p.locator('#menu [aria-pressed=true]').getAttribute('aria-label'), 'Titel A–Z');
+  await p.keyboard.press('Escape');
+  await cards.first().dragTo(lane.locator('.new-card'));
+  assert.equal(await cards.last().locator('strong').innerText(), 'AAA');
+  assert.match(await indicator.getAttribute('title'), /Manuell/);
+  assert.equal(await p.locator('.sort-override').count(), 1);
+  await cards.last().dragTo(p.locator('.lane').nth(1).locator('.new-card'));
+  assert.equal(await p.locator('.lane').nth(1).locator('.task strong').first().innerText(), 'AAA');
+  assert.equal(await p.locator('.sort-override').count(), 1);
+  assert.deepEqual(errors, []);
+});
 test('Windows-Proxy, schlüsselfreier Test und gespeicherter API-Zugang', async (t) => {
   const b = await chromium.launch();
   t.after(() => b.close());
@@ -224,6 +344,18 @@ test('Browser-Sync, Konfliktlösung, Offline-Warteschlange und KI-Freigabe', { s
   const a = await openTeam(b),
     p = await openTeam(b);
   const name = 'Konflikttest ' + Date.now();
+  await act(a, 'sort');
+  await a.getByRole('button', { name: 'Titel A–Z', exact: true }).click();
+  await synced(a);
+  await act(a, 'col-menu');
+  await a.getByRole('button', { name: 'Spalte sortieren' }).click();
+  await a.getByRole('button', { name: 'Nach Label', exact: true }).click();
+  await synced(a);
+  await p.locator('.sort-override').first().click();
+  assert.equal(await p.locator('#menu [aria-pressed=true]').getAttribute('aria-label'), 'Nach Label');
+  await p.locator('#menu select').selectOption('');
+  assert.equal(await p.locator('#menu [aria-pressed=true]').getAttribute('aria-label'), 'Titel A–Z');
+  await p.keyboard.press('Escape');
   await act(a, 'add');
   await fill(a, 'title', 'Einmalig ' + name);
   await submit(a);
@@ -243,6 +375,8 @@ test('Browser-Sync, Konfliktlösung, Offline-Warteschlange und KI-Freigabe', { s
   await submit(a);
   await synced(a);
   await fill(p, 'description', 'Zweite Version');
+  await p.keyboard.press('Control+a');
+  await p.click('[data-format=bold]');
   await submit(p);
   await p.getByText('Änderungen vergleichen').waitFor();
   await screenshot(p, 'conflict');
@@ -252,6 +386,7 @@ test('Browser-Sync, Konfliktlösung, Offline-Warteschlange und KI-Freigabe', { s
   await a.waitForTimeout(800);
   await a.getByText(name, { exact: true }).click();
   assert.equal(await a.inputValue('dialog [name=description]'), 'Zweite Version');
+  assert.equal(await a.locator('.ql-editor strong').textContent(), 'Zweite Version');
   await a.keyboard.press('Escape');
   await p.context().setOffline(true);
   await act(p, 'add');
@@ -303,7 +438,12 @@ test('Browser-Sync, Konfliktlösung, Offline-Warteschlange und KI-Freigabe', { s
   await p.getByText('KI ' + name, { exact: true }).waitFor();
   await synced(p);
   await p.getByText('KI ' + name, { exact: true }).click();
-  await p.locator('#pexels summary').click();
+  await p.click('[data-tool=label]');
+  await p.click('.label-editor summary');
+  await p.fill('.new-label-name', 'Redaktion');
+  await p.click('[data-color="#cd54a3"]');
+  await p.click('.label-create button');
+  await p.click('[data-tool=cover]');
   await p.locator('.photo-access').getByText('API-Key eingeben').click();
   await p.getByLabel('Pexafy API-Key').fill('pexafy-test-only');
   await p.locator('.photo-key-form .plain').click();
@@ -323,6 +463,9 @@ test('Browser-Sync, Konfliktlösung, Offline-Warteschlange und KI-Freigabe', { s
     .filter({ hasText: 'KI ' + name })
     .locator('.cover')
     .waitFor();
+  const syncedLabel = a.locator('.task').filter({ hasText: 'KI ' + name }).locator('.custom-tag');
+  assert.equal(await syncedLabel.textContent(), 'Redaktion');
+  assert.equal(await syncedLabel.evaluate((el) => el.style.getPropertyValue('--label-color')), '#cd54a3');
   await act(a, 'assist');
   await a.getByText('OpenAI ist noch nicht eingerichtet').waitFor();
   await a.keyboard.press('Escape');
@@ -383,14 +526,16 @@ test('Freie Fläche verschiebt das Kanban in beide Richtungen', async (t) => {
   await p.goto(local);
   await p.waitForSelector('#canvas.can-pan');
   const left = () => p.locator('#canvas').evaluate((el) => el.scrollLeft);
-  await p.mouse.move(890, 858);
+  // Use the canvas margin below the variable-height cards and their add buttons.
+  const y = await p.locator('#canvas').evaluate((el) => el.getBoundingClientRect().bottom - 16);
+  await p.mouse.move(890, y);
   await p.mouse.down();
   await p.mouse.move(530, 250, { steps: 10 });
   assert.ok((await left()) > 150);
   await p.mouse.up();
   assert.equal(await p.locator('.panning').count(), 0);
   assert.equal(await p.locator('dialog[open]').count(), 0);
-  await p.mouse.move(340, 858);
+  await p.mouse.move(340, y);
   await p.mouse.down();
   await p.mouse.move(930, 850, { steps: 8 });
   await p.mouse.up();
@@ -1058,12 +1203,151 @@ test('Karten schützen · Außenklick, Escape, X, Abbrechen, Archiv, Felder, Dat
   await submit(p);
   assert.deepEqual(errors, []);
 });
+test('Karten · Label auf dem Bild, Textvorschau und formatierte Beschreibungen', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const p = await tab(browser);
+  await p.goto(local);
+  const card = p.locator('.task').filter({ has: p.locator('img.cover') }).first();
+  const [cover, tag] = await Promise.all([card.locator('.cover').boundingBox(),card.locator('.tag').boundingBox()]);
+  assert.ok(tag.x + tag.width <= cover.x + cover.width && tag.x > cover.x + cover.width/2);
+  assert.ok(tag.y > cover.y && tag.y + tag.height < cover.y + cover.height/2);
+  await card.click();
+  const editor = p.locator('.ql-editor');
+  const fmt = name => p.click('[data-format=' + name + ']');
+  await fill(p, 'description', 'Sommerprogramm');
+  await p.keyboard.press('End');
+  await fmt('header');
+  await p.keyboard.press('Enter');
+  await p.click('.description-actions [value=bullet]');
+  await fmt('bold');
+  await p.keyboard.type('Datum');
+  await fmt('bold');
+  await p.keyboard.press('Enter');
+  await fmt('italic');
+  await p.keyboard.type('Uhrzeit');
+  await fmt('italic');
+  await p.keyboard.press('Enter');
+  await p.click('.description-actions [value=ordered]');
+  await p.keyboard.type('Test <img> ' + 'Text '.repeat(24));
+  const before = await p.inputValue('[name=description]');
+  assert.match(before,/^Sommerprogramm\nDatum\nUhrzeit\nTest <img>/);
+  await submit(p);
+  await p.evaluate(()=>queue);
+  await p.reload();
+  const preview = card.locator('strong + .card-excerpt');
+  assert.equal(await preview.locator('img').count(),0);
+  assert.match(await preview.textContent(),/^Sommerprogramm Datum Uhrzeit Test <img> .*…$/);
+  assert.ok(await preview.evaluate(el => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)*2)));
+  await card.click();
+  assert.equal(await p.inputValue('[name=description]'),before);
+  assert.equal(await editor.locator('h2').textContent(), 'Sommerprogramm');
+  assert.equal(await editor.locator('[data-list=bullet] strong').textContent(), 'Datum');
+  assert.equal(await editor.locator('[data-list=bullet] em').textContent(), 'Uhrzeit');
+  assert.equal(await editor.locator('[data-list=ordered]').count(),1);
+  await editor.click();
+  await p.keyboard.press('Control+a');
+  await fmt('underline');
+  await p.keyboard.press('Escape');
+  await p.locator('.discard-action').click();
+  await card.click();
+  assert.equal(await editor.locator('u').count(),0);
+  await p.click('[data-act=archive-card]');
+  await act(p,'archive');
+  await p.locator('.archive-open').filter({ hasText: 'Sommerprogramm' }).click();
+  assert.equal(await editor.getAttribute('contenteditable'),'false');
+  assert.equal(await editor.locator('h2').textContent(),'Sommerprogramm');
+  assert.deepEqual(errors,[]);
+});
+test('Karten · letzte Formatierung dauerhaft entfernen', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const p = await tab(browser);
+  await p.goto(local);
+  const card = p.locator('.task').first();
+  await card.click();
+  await fill(p, 'description', 'Freigabe');
+  for (const formatted of [true, false]) {
+    await p.locator('.ql-editor').click();
+    await p.keyboard.press('Control+a');
+    await p.click('[data-format=strike]');
+    await submit(p);
+    await p.evaluate(() => queue);
+    await p.reload();
+    await card.click();
+    assert.equal(await p.locator('.ql-editor s').count(), Number(formatted));
+    assert.equal(await p.inputValue('[name=description]'), 'Freigabe');
+  }
+  assert.deepEqual(errors, []);
+});
+test('Kartenleiste · eigene Projektlabels, Farben, Fälligkeit, Verwerfen und Mobilansicht', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.goto(local);
+  await act(p, 'add');
+  const tool = (id) => p.click('[data-tool=' + id + ']');
+  const createLabel = async (name) => {
+    await tool('label');
+    await p.click('.label-editor summary');
+    await p.fill('.new-label-name', name);
+    await p.click('[data-color="#079e98"]');
+    await p.click('.label-create button');
+  };
+  assert.equal(await p.locator('.card-tool:visible').count(), 5);
+  assert.equal(await p.locator('.tool-pane:visible,.cv-section:visible,#attached:visible').count(), 0);
+  await createLabel('Verwerfen');
+  await p.keyboard.press('Escape');
+  await p.locator('.discard-action').click();
+  await act(p, 'add');
+  await fill(p, 'title', 'Sommerprogramm');
+  await createLabel('Kultur & Musik');
+  await tool('due');
+  await p.locator('.date-quick button').nth(1).click();
+  const chooser = p.waitForEvent('filechooser');
+  await tool('attach');
+  await (await chooser).setFiles({ name: 'Probe.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') });
+  await p.locator('.attachment').waitFor();
+  await submit(p);
+  await p.evaluate(() => queue);
+  await p.reload();
+  const task = p.locator('.task').filter({ hasText: 'Sommerprogramm' });
+  assert.equal(await task.locator('.tag').textContent(), 'Kultur & Musik');
+  assert.equal(await task.locator('.tag').evaluate(el=>el.style.getPropertyValue('--label-color')), '#079e98');
+  await task.click();
+  assert.equal(await p.locator('[name=due]').inputValue(),await p.evaluate(()=>day(1)));
+  assert.equal(await p.locator('.card-tool[data-tool=attach]').getAttribute('data-count'),'1');
+  await p.setViewportSize({width:360,height:640});
+  for (const key of ['canva','cover','label','due']) {
+    await tool(key);
+    const pane = p.locator('.tool-pane:visible');
+    assert.equal(await pane.count(),1);
+    assert.equal(await pane.evaluate(el=>el.scrollWidth <= el.clientWidth),true);
+    await p.keyboard.press('Escape');
+    await pane.waitFor({state:'hidden'});
+  }
+  await p.keyboard.press('Escape');
+  await act(p,'add');
+  await tool('label');
+  assert.equal(await p.locator('.label-list').getByText('Verwerfen').count(),0);
+  await p.locator('.label-list').getByText('Kultur & Musik').click();
+  await createLabel('kultur & musik');
+  await p.getByText('Dieses Label gibt es bereits.').waitFor();
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('Escape');
+  await p.locator('.discard-action').click();
+  await act(p,'filter');
+  await p.selectOption('dialog [name=label]','Kultur & Musik');
+  await submit(p);
+  assert.equal(await p.locator('.task').count(),1);
+  assert.deepEqual(errors, []);
+});
 test('Pexafy · Zugang aus der Karte, Suche, Bildnachweis, Verwerfen und Speichern', async (t) => {
   const image =
     'data:image/jpeg;base64,' + require('node:fs').readFileSync('ui/assets/berglicht.jpg', 'base64');
   const p = await simulatedDesktop(t, { image });
   await p.locator('.task').first().click();
-  await p.locator('#pexels summary').click();
+  await p.click('[data-tool=cover]');
   await p.getByText('API-Key eingeben', { exact: true }).click();
   await p.getByLabel('Pexafy API-Key').fill('pexafy-test-only');
   await screenshot(p, 'v11-pexafy');

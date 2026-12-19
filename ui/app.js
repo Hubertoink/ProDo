@@ -22,10 +22,16 @@ const faces = (ids) =>
     .join(
       '',
     )}${ids.length > 4 ? '<span class="avatar letters">+' + (ids.length - 4) + '</span>' : ''}</span>`;
-const labelTag = (l) =>
-  Object.hasOwn(labels, l)
-    ? `<span class="tag" style="background:${labels[l][0]};color:${labels[l][1]}">${esc(l)}</span>`
-    : '';
+function labelTag(l, b = board) {
+  if (!l) return '';
+  if (Object.hasOwn(labels, l))
+    return `<span class="tag" style="background:${labels[l][0]};color:${labels[l][1]}">${esc(l)}</span>`;
+  const color = projectLabels(projectFor(b)).find(x => x.name === l)?.color || '#64748b';
+  return customTag(l, color);
+}
+function customTag(name, color) {
+  return `<span class="tag custom-tag" style="--label-color:${color}"><i></i>${esc(name)}</span>`;
+}
 const swatch = (i, b) =>
   `<i class="swatch" style="background:linear-gradient(130deg,${themes[i][2]},${themes[i][1]} 45%,${themes[i][4]})">${isSimple(b) ? icon(boardTypes[b.layout].icon, 12) : ''}</i>`;
 const dateText = (d) =>
@@ -229,26 +235,33 @@ function visible(c) {
           : c.due && c.due < day() && !c.completed))
   );
 }
-function meta(c) {
+function meta(c, showDescriptionIcon = true) {
   const count = c.items.filter((t) => t.done).length;
   return `<span class="meta">${shortDate(c.completed || c.due, !!c.completed)}
   ${c.items.length ? `<span class="${count === c.items.length ? 'complete' : ''}" title="Checkliste">${icon('ListChecks', 16)}${count}/${c.items.length}</span>` : ''}
   ${c.comments.length ? `<span title="Kommentare">${icon('MessageSquare', 14)}${c.comments.length}</span>` : ''}
-  ${!c.due && !c.completed && !c.items.length && !c.comments.length && c.description ? icon('AlignLeft', 15) : ''}
+  ${showDescriptionIcon && !c.due && !c.completed && !c.items.length && !c.comments.length && c.description ? icon('AlignLeft', 15) : ''}
   ${c.files?.length ? `<span title="Anhänge">${icon('Paperclip', 14)}${c.files.length}</span>` : ''}
   ${canvaBadge(c)}
   ${faces(c.who)}</span>`;
 }
+function cardExcerpt(description) {
+  const text = description?.replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  const start = Array.from(text.slice(0, 182));
+  const preview = start.length > 90 ? start.slice(0, 90).join('').trimEnd() + '…' : text;
+  return `<span class="card-excerpt">${esc(preview)}</span>`;
+}
 function task(c, choose, taskIndex) {
   return `<button type="button" class="task" data-id="${esc(c.id)}" ${choose ? choose(c) : 'data-act="card" draggable="true"'}>
     ${c.image ? `<img class="cover" draggable="false" alt="" src="${esc(c.image)}">` : ''}
-    <span class="content">${labelTag(c.label)}<strong>${esc(c.title)}</strong>${dependencyBadge(c, taskIndex)}
-    ${c.completed || c.due || c.comments.length || c.who.length || c.items.length || c.description || c.canva?.length ? meta(c) : ''}</span>
+    <span class="content">${labelTag(c.label)}<strong>${esc(c.title)}</strong>${cardExcerpt(c.description)}${dependencyBadge(c, taskIndex)}
+    ${c.completed || c.due || c.comments.length || c.who.length || c.items.length || c.files?.length || c.canva?.length ? meta(c, false) : ''}</span>
   </button>`;
 }
 function rowButton({ b, col, c }, where = false) {
   return `<button class="row" data-act="card" data-id="${c.id}"><span class="row-title"><b>${esc(c.title)}</b>
-    <small>${esc((where ? b.name + ' · ' : '') + col.name)}</small></span>${labelTag(c.label)}${meta(c)}</button>`;
+    <small>${esc((where ? b.name + ' · ' : '') + col.name)}</small></span>${labelTag(c.label, b)}${meta(c)}</button>`;
 }
 function results(items, where = true, empty = 'Keine passenden Karten') {
   return items.length ? items.map((x) => rowButton(x, where)).join('') : `<div class="empty">${empty}</div>`;
@@ -263,10 +276,15 @@ function laneMarkup(b, include, choose) {
   const taskIndex = new Map(projectRows(projectFor(b)).map((x) => [x.c.id, x]));
   return b.columns
     .map((col) => {
-      const cards = col.cards.filter(include);
+      const cards = orderedCards(b, col, include);
       if (choose && !cards.length) return '';
+      const key = sortKey(b, col);
+      const hint = 'Eigene Sortierung · ' + cardSorts[key].name;
+      const indicator = choose || key === sortKey(b) ? '' : guest()
+        ? `<span class="sort-override" title="${esc(hint)}" role="img" aria-label="${esc(hint)}">${icon('ArrowUpDown', 15)}</span>`
+        : btn('sort', 'ArrowUpDown', hint, 'icon sort-override', col.id, 15);
       return `<section class="lane" data-col="${col.id}" style="--status:${statusColors[col.color]}">
-        <div class="lane-title"><i class="dot"></i><h2 title="${esc(col.name)}">${esc(col.name)}</h2><small>${cards.length}</small>
+        <div class="lane-title"><i class="dot"></i><h2 title="${esc(col.name)}">${esc(col.name)}</h2><small>${cards.length}</small>${indicator}
           <div class="spacer"></div>${choose ? '' : btn('add', 'Plus', 'Karte erstellen', 'icon', col.id, 18) + btn('col-menu', 'MoreHorizontal', 'Spaltenoptionen', 'icon', col.id, 18)}</div>
         <div class="stack" data-col="${col.id}">${cards.map((c) => task(c, choose, taskIndex)).join('')}
           ${choose ? '' : btn('add', 'Plus', 'Karte hinzufügen', 'new-card', col.id, 16)}</div></section>`;
@@ -291,7 +309,7 @@ function renderCanvas() {
     canvas.innerHTML =
       '<div class="sheet">' +
       results(
-        rows(board).filter((x) => visible(x.c)),
+        orderedRows(board, visible),
         false,
         Object.values(filter).some(Boolean)
           ? 'Keine passenden Karten'
@@ -330,12 +348,13 @@ function closeMenu() {
   menu.innerHTML = '';
   menuTarget = null;
 }
-function popup(target, actions, point) {
+function popup(target, actions, point, header) {
   menuTarget = target;
   menu.innerHTML = actions
     .filter(Boolean)
     .map(([k, label, fn, cls], i) => btn('action', k, label, 'option ' + (cls || ''), i))
     .join('');
+  if (header) menu.prepend(header);
   menu.hidden = false;
   const r = target.getBoundingClientRect(),
     left = point ? point.clientX : r.left > innerWidth / 2 ? r.right - menu.offsetWidth : r.left,
@@ -393,7 +412,7 @@ function cardContextMenu(e) {
   if (!guest() || c.canva?.length) actions.push(['Palette', 'Canva-Designs', () => {
     (isSimple(b) ? listItemPanel : cardPanel)(row);
     $('.cv-add', dialog)?.click();
-    $('.cv-section', dialog)?.scrollIntoView({ block: 'center' });
+    if (!$('.card-tools', dialog) || guest()) $('.cv-section', dialog)?.scrollIntoView({ block: 'center' });
   }]);
   popup(target, actions, e.type === 'contextmenu' && e.button === 2 ? e : null);
 }
@@ -563,7 +582,7 @@ document.addEventListener('click', (e) => {
       filterPanel();
       break;
     case 'sort':
-      sortMenu(target);
+      sortMenu(target, col);
       break;
     case 'export':
       exportDocs();
@@ -572,16 +591,16 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (dialog.open || !board) return;
+  if (e.key === 'Escape' && !menu.hidden) {
+    menuTarget.focus();
+    closeMenu();
+    return;
+  }
   if (e.target.closest?.('input,textarea,select,[contenteditable="true"]')) {
     if (e.key === 'Escape') e.target.blur();
     return;
   }
   if (!menu.hidden) {
-    if (e.key === 'Escape') {
-      menuTarget.focus();
-      closeMenu();
-      return;
-    }
     if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
       const items = $$('button', menu);
@@ -707,6 +726,19 @@ canvas.addEventListener('drop', (e) => {
   const before = to.cards.find((c) => c.id === holder.nextElementSibling?.dataset.id);
   const { b, col, c } = dragging;
   cleanDrag();
+  if (col === to && sortKey(b, col) !== 'manual') {
+    const active = orderedCards(b, col, (card) => !card.archived);
+    const from = active.indexOf(c);
+    if (before === c || active.slice(from + 1).find(visible) === before) return;
+    change('Spalte manuell sortiert', () => {
+      active.splice(from, 1);
+      active.splice(before ? active.indexOf(before) : active.length, 0, c);
+      let i = 0;
+      col.cards = col.cards.map((card) => card.archived ? card : active[i++]);
+      setCardSort(b, col, 'manual');
+    });
+    return;
+  }
   change('Karte verschoben', () => moveCard(b, c, col, to, before));
 });
 document.addEventListener('dragend', cleanDrag);

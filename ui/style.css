@@ -691,6 +691,16 @@ h2 {
   width: 25px;
   height: 27px;
 }
+.lane-title .sort-override {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--accent);
+}
+.lane-title button.sort-override:hover {
+  background: #e9e3ff;
+}
 .stack {
   display: flex;
   flex-direction: column;
@@ -705,6 +715,7 @@ h2 {
   flex: none;
 }
 .task {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -751,7 +762,36 @@ h2 {
   gap: 9px;
 }
 .cover + .content {
-  padding-top: 12px;
+  padding-top: 10px;
+}
+.task .cover + .content > .tag {
+  position: absolute;
+  z-index: 1;
+  top: 15px;
+  right: 15px;
+  max-width: calc(100% - 30px);
+  box-shadow: 0 1px 5px #17112533;
+  pointer-events: none;
+}
+.picker-canvas .task[aria-pressed='true'] .cover + .content > .tag {
+  right: 39px;
+  max-width: calc(100% - 54px);
+}
+.card-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 400;
+  color: #6b6b80;
+  line-height: 1.42;
+  margin-top: -5px;
+  max-width: 100%;
+}
+.task .card-excerpt + .meta {
+  margin-top: 1px;
 }
 .tag {
   display: inline-flex;
@@ -1126,6 +1166,41 @@ dialog,
   max-height: calc(100dvh - 16px);
   overflow: auto;
   animation: open 0.15s var(--ease);
+}
+#menu .sort-scope {
+  display: block;
+  width: min(212px, calc(100vw - 38px));
+  min-height: 34px;
+  margin: 3px 3px 5px;
+  padding: 6px 9px;
+  font-size: 13px;
+  font-weight: 600;
+  background-color: #f5f3fe;
+  border-color: #e7e1fb;
+  color: #543ea3;
+}
+#menu .sort-choice {
+  gap: 8px;
+  margin-block: 1px;
+}
+#menu .sort-choice > span {
+  margin-right: auto;
+}
+#menu .sort-choice .sort-default {
+  font-size: 11px;
+  opacity: 0.8;
+}
+#menu .sort-choice[aria-pressed='true'] {
+  color: #5e3bcd;
+  background: #eee9ff;
+  font-weight: 650;
+}
+#menu .sort-choice[aria-pressed='true'] svg {
+  opacity: 1;
+  stroke-width: 2.2;
+}
+#menu .sort-choice[aria-pressed='false'] svg:last-child {
+  visibility: hidden;
 }
 #menu .archive-option {
   border-top: 1px solid #eceaf3;

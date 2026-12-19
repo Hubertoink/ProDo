@@ -260,15 +260,17 @@ function saveCanvaFeedback(form, draft) {
     (d.feedback ??= []).push({ author: data.people[0].id, at: Date.now(), status: d.status, text });
   });
 }
-function bindCanva(form, draft, readOnly = guest()) {
+function bindCanva(form, draft, readOnly = guest(), tools) {
   const box = $('.cv-section', form);
   if (readOnly && !draft.canva?.length) return;
   box.innerHTML = `<div class="cv-head">${icon('Palette', 16)}Canva-Designs<div class="spacer"></div>
-    ${readOnly ? '' : cvButton('add', 'Verknüpfen', 'Plus', 'text')}</div>
+    ${readOnly || tools ? '' : cvButton('add', 'Verknüpfen', 'Plus', 'text')}</div>
     <div class="cv-designs"></div><div class="cv-picker" hidden></div><p class="cv-message hint" role="status" hidden></p>`;
   const designs = $('.cv-designs', box),
     picker = $('.cv-picker', box),
     msg = $('.cv-message', box);
+  const toolPane = tools && $('#tool-canva', form);
+  if (toolPane) toolPane.append(picker);
   const items = draft.canva || [];
   const live = new Map();
   const publicThumbs = new Map();
@@ -350,6 +352,7 @@ function bindCanva(form, draft, readOnly = guest()) {
   }
   const waiting = new Set();
   const say = (message) => {
+    if (toolPane) (toolPane.hidden ? box : toolPane).append(msg);
     msg.hidden = !message;
     msg.textContent = message || '';
   };
@@ -358,6 +361,8 @@ function bindCanva(form, draft, readOnly = guest()) {
   let access;
   const editingDesign = new WeakMap();
   function draw() {
+    tools?.update();
+    if (tools) $('.cv-head', box).hidden = !items.length;
     const field = document.activeElement;
     const editing = editingDesign.get(field);
     const resume = editing && [field.selectionStart, field.selectionEnd];
@@ -554,6 +559,7 @@ function bindCanva(form, draft, readOnly = guest()) {
     if (remote) live.set(d.id, remote);
     picker.hidden = true;
     picker.replaceChildren();
+    tools?.close('canva', true);
     say('');
     draw();
     if (access?.connected && access.enabled) refresh(d);
@@ -586,6 +592,7 @@ function bindCanva(form, draft, readOnly = guest()) {
     'submit',
     (e) => {
       if (!$$('.cv-manual-body input', picker).some((el) => el.value.trim())) return;
+      tools?.open('canva');
       $('.cv-manual', picker).click();
       $('.cv-attach', picker).click();
       if (!picker.hidden) {
@@ -596,7 +603,12 @@ function bindCanva(form, draft, readOnly = guest()) {
     },
     true,
   );
-  $('.cv-add', box).onclick = () => {
+  $('.cv-add', form).onclick = () => {
+    if (toolPane?.hidden) return;
+    if (toolPane && !picker.hidden) {
+      $('input:not([hidden])', picker)?.focus();
+      return;
+    }
     if (!picker.hidden) {
       picker.hidden = true;
       picker.replaceChildren();

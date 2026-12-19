@@ -194,6 +194,10 @@ test('Canva · Team-Sync mit Design- und Kurzlink, MCP und Eingabeprüfung', { s
   await login(p);
   await p.locator('[data-act=add]').first().click();
   await p.fill('[name=title]', 'Canva Test ' + Date.now());
+  await p.click('[data-tool=label]');
+  await p.click('.label-editor summary');
+  await p.fill('.new-label-name', 'Team-Design');
+  await p.click('.label-create button');
   await manual(p);
   await p.waitForSelector('.cv-thumb img');
   assert.equal(await p.getAttribute('.cv-thumb img', 'src'), thumbnail);
@@ -211,7 +215,11 @@ test('Canva · Team-Sync mit Design- und Kurzlink, MCP und Eingabeprüfung', { s
   await p.click('dialog [type=submit]');
   await p.locator('#connection').filter({ hasText: 'Synchronisiert' }).waitFor();
   const result = await p.evaluate(async () => {
-    const row = (await request('sync')).items.find((x) => x.body.canva?.[0]?.url.includes('DA_test'));
+    const snapshotRows = (await request('sync')).items;
+    const row = snapshotRows.find((x) => x.body.canva?.[0]?.url.includes('DA_test'));
+    const project = snapshotRows.find(x => x.id === row.project);
+    if (row.body.label !== 'Team-Design' || project.body.customLabels[0].name !== row.body.label ||
+      project.body.customLabels[0].color !== '#8154da') throw Error('Projektlabel fehlt');
     if (!row.body.canva[0].preview.startsWith('data:image/webp;base64,')) throw Error('Fehlende Miniatur');
     const { token } = await request('mcp', {});
     const snapshot = await request('sync', null, team.url, token);

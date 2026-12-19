@@ -1,4 +1,5 @@
 import { createRoot, type Root } from 'react-dom/client';
+import { bindDescription } from './description';
 import { useRef, useState, useMemo, useEffect, useSyncExternalStore, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { type Action, type Generate, type Thread, chatsFor, clearChats } from './chatStore';
@@ -533,6 +534,7 @@ function Conversation(
 }
 let calendarRoot: Root | undefined, assistantRoot: Root | undefined;
 Object.assign(window, {
+  bindDescription,
   clearChats,
   showCalendar: (el: HTMLElement, props: MonthProps) => {
     calendarRoot = createRoot(el);

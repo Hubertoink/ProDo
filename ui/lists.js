@@ -204,7 +204,7 @@ function listItemPanel({ b, col, c }) {
     ${field('Fällig am', input('due', c.due, 'type="date" min="0001-01-01" max="9999-12-31"'))}</div>
     <div class="field"><span>Zuständig</span><div class="choices">${people}</div></div>
     ${dependencyPicker()}
-    ${field('Notiz', contentBox('description', c.description, 'Details ergänzen …'))}
+    ${descriptionField('Notiz', 'Details ergänzen …')}
     <div class="cv-section"></div>
     <label class="tick"><input name="done" type="checkbox" ${col.done ? 'checked' : ''}>Erledigt</label>`,
     guest() ? '' : 'Speichern',
@@ -221,7 +221,7 @@ function listItemPanel({ b, col, c }) {
         () => {
           c.title = fd.get('title').trim();
           c.who = fd.getAll('who');
-          c.description = fd.get('description').trim();
+          saveDescription(c, fd);
           if (draft.canva) c.canva = draft.canva;
           c.due = fd.get('due') || null;
           readDependencies(fd, c);
@@ -238,6 +238,7 @@ function listItemPanel({ b, col, c }) {
   cardButtons(form, b, c);
   bindCardLocation(form, b, col, c);
   bindDependencies(form, b, c);
+  bindDescription(form, draft, guest());
   if (guest()) for (const el of $$('input,textarea', form)) el.disabled = true;
   else protectCard(form, draft, c, 'archive-item');
   bindCanva(form, draft);

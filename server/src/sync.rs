@@ -267,6 +267,30 @@ fn valid_rule(r: &Value) -> bool {
         && valid_str(&r["value"], 100)
         && r["to"].as_str().is_some_and(is_id)
 }
+fn valid_custom_labels(value: &Value) -> bool {
+    let Some(labels) = value.as_array() else {
+        return false;
+    };
+    let mut names = HashSet::new();
+    labels.len() <= 100
+        && labels.iter().all(|label| {
+            let Some(name) = label["name"].as_str() else {
+                return false;
+            };
+            let Some(color) = label["color"].as_str() else {
+                return false;
+            };
+            label.as_object().is_some_and(|obj| obj.len() == 2)
+                && !name.trim().is_empty()
+                && name.trim() == name
+                && name.len() <= 80
+                && name.encode_utf16().count() <= 32
+                && names.insert(name.to_lowercase())
+                && color.len() == 7
+                && color.starts_with('#')
+                && color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)
+        })
+}
 pub(super) fn shape(kind: &str, v: &Value) -> bool {
     if !v.is_object() || v.get("id").is_some() {
         return false;
@@ -275,7 +299,7 @@ pub(super) fn shape(kind: &str, v: &Value) -> bool {
         return false;
     }
     match kind {
-        "project" => true,
+        "project" => v.get("customLabels").is_none_or(valid_custom_labels),
         "board" => {
             (v.get("layout").is_none() || matches!(v["layout"].as_str(), Some("kanban" | "todo")))
                 && v["theme"].as_u64().is_some_and(|x| x < 6)

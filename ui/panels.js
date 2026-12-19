@@ -6,11 +6,36 @@ const select = (name, options, value = '') =>
   `<select name="${name}">${options.map(([k, t]) => option(k, t, value)).join('')}</select>`;
 const field = (label, html) => `<label class="field"><span>${esc(label)}</span>${html}</label>`;
 const personOptions = () => data.people.map((p) => [p.id, p.name]);
-const labelOptions = () => Object.keys(labels).map((l) => [l, l]);
+const labelOptions = () => labelNames(projectFor(board)).map((l) => [l, l]);
 const nameInput = (value = '') =>
   input('label', value, 'required pattern=".*\\S.*" autofocus maxlength="80" autocomplete="off"');
 const contentBox = (name, value, placeholder) =>
   `<textarea rows="3" maxlength="16000" name="${name}" placeholder="${placeholder}">${esc(value)}</textarea>`;
+function descriptionField(title, placeholder, readOnly = guest()) {
+  const control = (key, name, glyph, value='') =>
+    `<button type="button" data-format="${key}" value="${value}" aria-pressed="false" title="${name}" aria-label="${name}">${glyph}</button>`;
+  return `<div class="field description-field">
+    <div class="description-head"><span>${esc(title)}</span>
+      ${readOnly ? '' : `<div class="description-actions" role="group" aria-label="Textformatierung">
+        ${control('header','Überschrift','H')}
+        ${control('bold','Fett','B')}
+        ${control('italic','Kursiv','I')}
+        ${control('underline','Unterstreichen','U')}
+        ${control('strike','Durchstreichen','S')}
+        ${control('list','Aufzählung',icon('List',16),'bullet')}
+        ${control('list','Nummerierte Liste','<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h11M10 12h11M10 18h11M3 5l2-1v6M3 15a2 2 0 1 1 3.5 1.3L3 20h4"/></svg>','ordered')}
+      </div>`}
+    </div>
+    <div class="description-editor" data-label="${esc(title)}" data-placeholder="${esc(placeholder)}"></div>
+    <textarea hidden name="description"></textarea><input type="hidden" name="descriptionStyle">
+    <small class="description-error" role="alert" hidden>Bitte kürze den Text auf maximal 16.000 Zeichen.</small></div>`;
+}
+function saveDescription(card, fd) {
+  const text = fd.get('description');
+  card.description = text.trim() ? text : '';
+  if (card.description && fd.get('descriptionStyle')) card.descriptionStyle = JSON.parse(fd.get('descriptionStyle'));
+  else delete card.descriptionStyle;
+}
 function panel(title, body, saveText = '', onSubmit, kind = '', left = '') {
   unmountAssistant();
   closeMenu();
@@ -101,7 +126,7 @@ function columnMenu(t, col) {
     ['Pencil', 'Spalte bearbeiten', () => columnPanel(col)],
     i > 0 && ['ArrowLeft', 'Nach links', () => shift(i - 1)],
     i < cols.length - 1 && ['ArrowRight', 'Nach rechts', () => shift(i + 1)],
-    ['ArrowUpDown', 'Nach Fälligkeit', () => change('Spalte sortiert', () => col.cards.sort(dueOrder))],
+    ['ArrowUpDown', 'Spalte sortieren', () => sortMenu(t, col)],
     col.cards.some((c) => !c.archived) && [
       'Archive',
       'Alle Karten archivieren',
@@ -172,7 +197,8 @@ function teamPanel() {
 function protectCard(form, draft, card, archiveAction = 'archive-card') {
   // Only named card fields are saved. The photo query and credentials have no name.
   const values = () => JSON.stringify([Array.from(new FormData(form)), draft.items, draft.canva,
-    $$('.cv-manual-body input, .cv-response',form).map(el=>el.value).filter(Boolean)]);
+    $$('.cv-manual-body input, .cv-response, .new-label-name',form).map(el=>el.value).filter(Boolean),
+    $('.card-tools', form)?.dataset.customLabels]);
   const original = values(),
     image = draft.image,
     credit = draft.credit,
@@ -276,43 +302,17 @@ function cardPanel({ b, col, c }) {
     c ? b.name : 'Neue Karte',
     `
     ${input('title', draft.title, 'class="title-field" required pattern=".*\\S.*" maxlength="240" aria-label="Titel" placeholder="Kartentitel" ' + (c ? '' : 'autofocus'))}
-    <div class="grid">${field(
-      'Spalte',
-      select(
-        'col',
-        b.columns.map((x) => [x.id, x.name]),
-        col.id,
-      ),
-    )}
-      ${field('Fällig am', input('due', draft.due, 'type="date" min="0001-01-01" max="9999-12-31"'))}
-    </div>
-    <div class="grid">${field('Label', select('label', [['', 'Ohne Label'], ...labelOptions()], draft.label))}
-      <div class="field"><span>Titelbild</span><button type="button" class="upload">${icon('ImagePlus')}${draft.image ? 'Ändern' : 'Hinzufügen'}</button>
-      <input hidden type="file" accept="image/png,image/jpeg,image/webp"></div>
-    </div>
+    ${field('Spalte', select('col', b.columns.map(x => [x.id, x.name]), col.id))}
+    ${cardToolsMarkup(draft)}
     <div id="imagebox"></div>
-    ${
-      guest()
-        ? ''
-        : `<details id="pexels">
-        <summary>${icon('Search', 15)}Titelbild suchen · Pexafy & Pexels</summary>
-        <div class="line">
-          <select aria-label="Bildersuche über"><option value="pexafy">Pexafy</option><option value="pexels">Pexels direkt</option></select>
-          <input aria-label="Fotos suchen" placeholder="Suchbegriff" maxlength="96">
-          <button type="button" class="plain">Suchen</button>
-        </div>
-        <div class="photo-access"></div>
-        <div class="photo-grid" role="status"></div>
-      </details>`
-    }
+    <div id="attached"></div>
+    <div class="cv-section"></div>
     <div class="field"><span>Zuständig</span><div class="choices">${people}</div></div>
     ${dependencyPicker()}
-    ${field('Beschreibung', contentBox('description', draft.description, 'Details und Notizen …'))}
-    <div class="cv-section"></div>
+    ${descriptionField('Beschreibung', 'Details und Notizen …')}
     <div class="field"><span>Checkliste</span><div id="items"></div>
       <div class="line">${input('next', '', 'placeholder="Neuer Punkt" maxlength="250" aria-label="Neuer Punkt"')}${btn('item', 'Plus', 'Punkt hinzufügen', 'icon plain')}</div>
     </div>
-    <div class="field"><span>Anhänge</span><div id="attached"></div><label class="upload attachment-add">${icon('Paperclip', 15)}Datei hinzufügen<input id="attach" type="file" hidden></label></div>
     ${field('Ergebnis', contentBox('result', draft.result, 'Was wurde entschieden oder umgesetzt?'))}
     <div class="field"><span>Kommentare</span>
       ${draft.comments.map((o) => `<div class="comment">${face(person(o.author))}<div><b>${esc(person(o.author).name)}</b><p>${esc(o.text)}</p></div></div>`).join('')}
@@ -328,7 +328,8 @@ function cardPanel({ b, col, c }) {
       draft.who = fd.getAll('who');
       readDependencies(fd, draft);
       draft.due = fd.get('due') || null;
-      for (const field of ['label', 'description', 'result']) draft[field] = fd.get(field).trim();
+      saveDescription(draft, fd);
+      for (const field of ['label', 'result']) draft[field] = fd.get(field).trim();
       draft.items = draft.items.filter((x) => x.text.trim());
       if (fd.get('next').trim()) draft.items.push({ text: fd.get('next').trim(), done: false });
       if (fd.get('comment').trim())
@@ -336,11 +337,13 @@ function cardPanel({ b, col, c }) {
       commit(
         target !== b ? 'Karte verschoben · ' + target.name : c ? 'Karte gespeichert' : 'Karte erstellt',
         () => {
+          tools.save();
           if (!c) {
             dest.cards.push(draft);
             onEntry(b, draft, dest);
           } else {
             Object.assign(c, draft);
+            if (!draft.descriptionStyle) delete c.descriptionStyle;
             if (dest !== col) moveCard(b, c, col, dest);
           }
           if (c && target === b) runButton(form, b, c);
@@ -391,9 +394,12 @@ function cardPanel({ b, col, c }) {
     }
   };
   $('[data-act=item]', form).onclick = addItem;
-  const picker = $('[type=file][accept]', form),
+  const tools = bindCardTools(form, draft, b);
+  const picker = $('#cover-upload', form),
     imagebox = $('#imagebox', form);
   function showImage() {
+    tools.update();
+    if (draft.image) tools.close('cover', true);
     imagebox.innerHTML = draft.image
       ? `<img alt="Titelbild" src="${esc(draft.image)}">${draft.credit ? '<small>' + photoCredit(draft.credit) + '</small>' : ''}${btn('remove', 'X', 'Titelbild entfernen', 'icon plain')}`
       : '';
@@ -405,10 +411,11 @@ function cardPanel({ b, col, c }) {
       };
   }
   showImage();
-  extras(form, draft, showImage);
-  bindCanva(form, draft);
+  extras(form, draft, showImage, tools.update);
+  bindCanva(form, draft, guest(), tools);
+  bindDescription(form, draft, guest());
   if (!guest()) protectCard(form, draft, c);
-  $('.upload', form).onclick = () => picker.click();
+  $('.cover-add', form).onclick = () => picker.click();
   picker.onchange = async () => {
     const file = picker.files[0];
     if (!file) return;
@@ -421,7 +428,8 @@ function cardPanel({ b, col, c }) {
       delete draft.credit;
       showImage();
     } catch {
-      imagebox.textContent = 'Bitte ein gültiges JPG, PNG oder WebP bis 8 MB wählen.';
+      tools.close('cover');
+      feedback(form, new Error('Bitte ein gültiges JPG, PNG oder WebP bis 8 MB wählen.'));
     } finally {
       submit.disabled = false;
       picker.value = '';
@@ -487,13 +495,46 @@ function filterPanel() {
     render();
   };
 }
-function sortMenu(t) {
-  const sort = (fn) => change('Spalten sortiert', () => board.columns.forEach((col) => col.cards.sort(fn)));
-  popup(t, [
-    ['Calendar', 'Nach Fälligkeit', () => sort(dueOrder)],
-    ['ArrowDownAZ', 'Titel A–Z', () => sort((a, b) => a.title.localeCompare(b.title, 'de'))],
-    ['Tag', 'Nach Label', () => sort((a, b) => (a.label || '~').localeCompare(b.label || '~', 'de'))],
-  ]);
+function sortMenu(t, column) {
+  const scope = document.createElement('select');
+  scope.className = 'sort-scope';
+  scope.setAttribute('aria-label', 'Welche Spalten sortieren?');
+  scope.add(new Option('Board-Standard', ''));
+  for (const col of board.columns) scope.add(new Option(col.name, col.id));
+  scope.value = column?.id ?? '';
+  const selectedColumn = () => board.columns.find((col) => col.id === scope.value);
+  const keys = Object.keys(cardSorts);
+  function sort(key) {
+    const col = selectedColumn();
+    if (sortKey(board, col) === key) return;
+    const message = !col ? 'Board-Sortierung geändert'
+      : key === sortKey(board) ? 'Board-Sortierung übernommen' : 'Spaltensortierung geändert';
+    change(message, () => setCardSort(board, col, key));
+  }
+  const choices = keys.map((key) => {
+    const { icon, name } = cardSorts[key];
+    return [icon, name, () => sort(key), 'sort-choice'];
+  });
+  popup(t, choices, null, scope);
+  const buttons = $$('.sort-choice', menu);
+  function highlight() {
+    const col = selectedColumn();
+    const active = sortKey(board, col);
+    buttons.forEach((button, i) => {
+      const current = keys[i] === active;
+      const standard = col && keys[i] === sortKey(board);
+      button.setAttribute('aria-pressed', String(current));
+      if (standard) button.setAttribute('aria-description', 'Board-Standard');
+      else button.removeAttribute('aria-description');
+      button.setAttribute('title', cardSorts[keys[i]].name + (standard ? ' · Board-Standard' : ''));
+      $('.sort-default', button).hidden = !standard;
+    });
+  }
+  for (const button of buttons)
+    button.insertAdjacentHTML('beforeend', '<small class="sort-default" aria-hidden="true">Board</small>' + icon('Check', 15));
+  scope.onchange = highlight;
+  highlight();
+  $('.sort-choice[aria-pressed=true]', menu).focus({ preventScroll: true });
 }
 function exportDocs() {
   const text = [
@@ -561,7 +602,7 @@ function settingsPanel() {
     ${btn('team', 'Users', 'Team verwalten', 'option')}
     </div>
     <div>${btn('template', 'Layers', 'Board aus Vorlage', 'option')}${btn('canva-settings', 'Palette', 'Canva', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
-    <div class="inset"><h3>ProDo 1.6.0</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
+    <div class="inset"><h3>ProDo 1.6.1</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
     ${invoke ? btn('update', 'RefreshCw', 'Nach Updates suchen', 'option') : ''}
     <div class="line"><span class="row-title">Neue Karte</span><kbd>N</kbd></div>
     <div class="line"><span class="row-title">Suche</span><kbd>Strg K</kbd></div>
