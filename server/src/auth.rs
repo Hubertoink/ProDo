@@ -3,6 +3,7 @@ use argon2::{
     password_hash::{rand_core::OsRng, SaltString},
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
 };
+use base64::{engine::general_purpose::STANDARD, Engine};
 use deadpool_postgres::GenericClient;
 pub struct Actor {
     pub team: String,
@@ -301,6 +302,55 @@ pub async fn access(State(app): State<App>, h: HeaderMap, Json(a): Json<Access>)
     app.changed(&admin.team);
     Ok(Json(json!({"ok":true})))
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Avatar {
+    photo: String,
+}
+
+fn validate_photo(photo: &str) -> Res<()> {
+    let encoded = photo.strip_prefix("data:image/webp;base64,").ok_or(BAD)?;
+    let bytes = STANDARD.decode(encoded).map_err(|_| BAD)?;
+    let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(|_| BAD)?;
+    if decoder.dimensions() != (192, 192) || decoder.is_animated() {
+        return Err(BAD);
+    }
+    decoder.set_memory_limit(2 * 1024 * 1024);
+    let mut pixels = vec![0; decoder.output_buffer_size().ok_or(BAD)?];
+    decoder.read_image(&mut pixels).map_err(|_| BAD)
+}
+
+pub async fn avatar(State(app): State<App>, h: HeaderMap, Json(payload): Json<Avatar>) -> Reply {
+    let mut conn = app.db().await?;
+    let tx = conn.transaction().await?;
+    let user = actor(&tx, &h).await?;
+    // Guest accounts may edit their own profile. MCP sessions remain read-only.
+    if user.readonly {
+        return Err(FORBIDDEN);
+    }
+    let photo = tokio::task::spawn_blocking(move || {
+        if !payload.photo.is_empty() {
+            validate_photo(&payload.photo)?;
+        }
+        Ok::<_, ErrMsg>(payload.photo)
+    })
+    .await
+    .map_err(|_| BAD)??;
+    tick(&tx, &user.team).await?;
+    let updated = tx
+        .execute(
+            "UPDATE accounts SET photo=NULLIF($1,'') WHERE id=$2 AND team_id=$3 AND active",
+            &[&photo, &user.id, &user.team],
+        )
+        .await?;
+    if updated != 1 {
+        return Err(FORBIDDEN);
+    }
+    tx.commit().await?;
+    app.changed(&user.team);
+    Ok(Json(json!({"ok":true})))
+}
+
 pub async fn mcp_token(State(app): State<App>, h: HeaderMap, Json(payload): Json<Value>) -> Reply {
     let mut conn = app.db().await?;
     let db = conn.transaction().await?;

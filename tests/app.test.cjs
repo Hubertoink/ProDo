@@ -352,7 +352,9 @@ test('Browser-Sync, Konfliktlösung, Offline-Warteschlange und KI-Freigabe', { s
   assert.ok((await savedChats()).length > 0);
   await act(p, 'profile');
   await act(p, 'logout');
-  await p.waitForFunction(() => !team);
+  // Sign-out reloads the document. Wait until the hosted login has initialized.
+  await p.locator('#entry [name=login]').waitFor();
+  assert.equal(await p.evaluate(() => !!team), false);
   assert.deepEqual(await savedChats(), []);
   assert.deepEqual(errors, []);
 });
@@ -818,6 +820,104 @@ async function simulatedDesktop(t, options = {}) {
   await p.waitForSelector('.task');
   return p;
 }
+async function selectAvatar(p) {
+  await p.locator('.photo-editor input[type=file]').setInputFiles(path.resolve('ui/assets/p2.jpg'));
+  await p.locator('.photo-editor canvas').waitFor();
+}
+test('Avatar · Ausschnitt, Abbrechen, lokaler Neustart und Entfernen', async (t) => {
+  const p = await simulatedDesktop(t);
+  const avatar = p.locator('.profile img');
+  const original = await avatar.getAttribute('src');
+  await act(p, 'profile');
+  await act(p, 'account');
+  await p.locator('.photo-editor input[type=file]').setInputFiles({
+    name: 'kaputt.png', mimeType: 'image/png', buffer: Buffer.from('not a picture'),
+  });
+  await p.locator('.form-feedback').waitFor();
+  await selectAvatar(p);
+  await p.locator('.photo-crop input').press('End');
+  const canvas = p.locator('.photo-editor canvas');
+  const before = await canvas.evaluate((el) => el.toDataURL());
+  await canvas.press('ArrowDown');
+  assert.notEqual(await canvas.evaluate((el) => el.toDataURL()), before);
+  await p.keyboard.press('Escape');
+  assert.equal(await avatar.getAttribute('src'), original);
+  await act(p, 'settings');
+  await act(p, 'account');
+  await selectAvatar(p);
+  await p.locator('.photo-crop input').press('PageUp');
+  const box = await canvas.boundingBox();
+  const start = await canvas.evaluate((el) => el.toDataURL());
+  await p.mouse.move(box.x + 42, box.y + 42);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 54, box.y + 50);
+  await p.mouse.up();
+  assert.notEqual(await canvas.evaluate((el) => el.toDataURL()), start);
+  await screenshot(p, 'avatar-profile');
+  await submit(p);
+  const src = await avatar.getAttribute('src');
+  assert.match(src, /^data:image\/webp;base64,/);
+  assert.equal(await avatar.evaluate(async (el) => { await el.decode(); return el.naturalWidth; }), 192);
+  assert.equal(await p.locator('.top-people img').first().getAttribute('src'), src);
+  assert.ok(await p.locator('.task img.avatar[src^="data:"]').count());
+  await p.evaluate(() => queue);
+  await p.reload();
+  assert.equal(await avatar.getAttribute('src'), src);
+  await act(p, 'profile');
+  await act(p, 'account');
+  await p.getByText('Bild entfernen').click();
+  await submit(p);
+  await p.evaluate(() => queue);
+  await p.reload();
+  await p.locator('.profile .letters').waitFor();
+  assert.deepEqual(errors, []);
+});
+test('Avatar · Team-Sync, Serverfehler, MCP und Entfernen', { skip: !url }, async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const a = await openTeam(b);
+  const other = await openTeam(b);
+  await act(a, 'team');
+  await a.locator('.people-list [data-act=account]').click();
+  await selectAvatar(a);
+  await a.route('**/api/avatar', (route) => route.fulfill({ status: 404 }), { times: 1 });
+  await submit(a);
+  await a.locator('.form-feedback').filter({ hasText: 'Teamserver' }).waitFor();
+  await submit(a);
+  await other.locator('.profile img').waitFor({ timeout: 10000 });
+  assert.equal(await other.locator('.profile img').getAttribute('src'), await a.locator('.profile img').getAttribute('src'));
+  const state = await a.evaluate(async () => {
+    const { code } = await request('invite', { role: 'guest', scope: data.projects[0].id });
+    const { token } = await request('register', {
+      code, name: 'Gast mit Profilbild', login: crypto.randomUUID(), password: crypto.randomUUID(),
+    }, team.url, '');
+    const guest = (path, body) => request(path, body, team.url, token);
+    const ownerPhoto = data.people[0].photo;
+    const view = await guest('sync');
+    const ownPhoto = view.people.find((p) => p.id === team.me.id).photo;
+    const read = await guest('mcp', {});
+    const snapshot = await request('sync', null, team.url, read.token);
+    await guest('mcp', { revoke: true });
+    await guest('avatar', { photo: ownerPhoto });
+    const changed = await guest('sync');
+    await guest('avatar', { photo: '' });
+    const after = await guest('sync');
+    await guest('logout', {});
+    return {
+      visible: !!ownerPhoto && ownPhoto === ownerPhoto,
+      hiddenFromMcp: snapshot.people.every((p) => !p.photo),
+      guestUpdated: changed.people[0].photo === ownerPhoto && !after.people[0].photo,
+      ownerUnchanged: after.people.find((p) => p.id === team.me.id).photo === ownerPhoto,
+    };
+  });
+  assert.deepEqual(state, { visible: true, hiddenFromMcp: true, guestUpdated: true, ownerUnchanged: true });
+  await act(other, 'profile');
+  await act(other, 'account');
+  await other.getByText('Bild entfernen').click();
+  await submit(other);
+  await a.locator('.profile .letters').waitFor({ timeout: 10000 });
+  assert.deepEqual(errors, []);
+});
 test('Chatverlauf · Eingabe, Hintergrund, Entwürfe, Verlaufsspalte und Wiederanlauf', async (t) => {
   const p = await simulatedDesktop(t);
   const input = p.getByLabel('Auftrag', { exact: true });

@@ -137,6 +137,16 @@ test('PostgreSQL, Rollen, Revisionen, Dateien und Zugriffssperren', { skip: !url
   assert.deepEqual(stored.body.dependencyConditions, linked.body.dependencyConditions);
   await api('sync', token, [{ ...delivered, parent: crypto.randomUUID() }], 400);
   const read = await api('mcp', member.token, {});
+  await api('avatar', read.token, { photo: '' }, 403);
+  await api('avatar', null, { photo: '' }, 401);
+  await api('avatar', member.token, { photo: 'https://example.org/avatar.png' }, 400);
+  await api('avatar', token, { photo: 'data:image/webp;base64,ZmFrZQ==' }, 400);
+  const foreign = await fetch(url + '/api/avatar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ id: member.id, photo: '' }),
+  });
+  assert.equal(foreign.status, 422);
   await api('sync', read.token, [delivered], 403);
   await api('openai-key', read.token, { key: 'example' }, 403);
   assert.equal((await api('sync', read.token)).items.find((x) => x.id === row.id).body.files.length, 0);

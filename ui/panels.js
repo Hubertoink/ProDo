@@ -169,17 +169,6 @@ function teamPanel() {
     ${btn('person', 'Plus', 'Person hinzufügen', 'plain')}`,
   );
 }
-function profilePanel(p) {
-  panel(
-    p ? 'Profil bearbeiten' : 'Person hinzufügen',
-    field('Name', nameInput(p?.name)),
-    p ? 'Speichern' : 'Hinzufügen',
-    (fd) => {
-      const name = fd.get('label').trim();
-      commit('Profil gespeichert', () => (p ? (p.name = name) : data.people.push({ name, id: uid() })));
-    },
-  );
-}
 function protectCard(form, draft, card, archiveAction = 'archive-card') {
   // Only named card fields are saved. The photo query and credentials have no name.
   const values = () => JSON.stringify([Array.from(new FormData(form)), draft.items]);
@@ -563,11 +552,11 @@ function settingsPanel() {
     `<div>
     ${btn('colors', 'Palette', 'Board-Hintergrund', 'option')}
     ${btn('connection', 'Globe', 'Arbeitsbereich & Teamserver', 'option')}
-    ${!team ? btn('account', 'User', 'Mein Profil', 'option') : ''}
+    ${btn('account', 'User', 'Mein Profil', 'option')}
     ${btn('team', 'Users', 'Team verwalten', 'option')}
     </div>
     <div>${btn('template', 'Layers', 'Board aus Vorlage', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
-    <div class="inset"><h3>ProDo 1.5.2</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
+    <div class="inset"><h3>ProDo 1.5.3</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
     ${invoke ? btn('update', 'RefreshCw', 'Nach Updates suchen', 'option') : ''}
     <div class="line"><span class="row-title">Neue Karte</span><kbd>N</kbd></div>
     <div class="line"><span class="row-title">Suche</span><kbd>Strg K</kbd></div>

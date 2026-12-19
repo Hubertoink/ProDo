@@ -66,12 +66,17 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
     let mut people = vec![];
     for row in tx
         .query(
-            "SELECT id,name,role,scope,active FROM accounts WHERE team_id=$2 ORDER BY (id=$1) DESC,name,id",
+            "SELECT id,name,role,scope,active,photo FROM accounts WHERE team_id=$2 ORDER BY (id=$1) DESC,name,id",
             &[&a.id,&a.team],
         )
         .await?
     {
         let mut p = json!({"id":row.get::<_,String>(0),"name":row.get::<_,String>(1),"active":row.get::<_,bool>(4)});
+        if !a.readonly {
+            if let Some(photo) = row.get::<_, Option<&str>>(5) {
+                p["photo"] = json!(photo);
+            }
+        }
         if a.role == "admin" && !a.readonly {
             p["role"] = json!(row.get::<_, String>(2));
             p["scope"] = json!(row.get::<_, Option<String>>(3));

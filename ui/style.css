@@ -324,6 +324,52 @@ kbd {
   border-radius: 50%;
   object-fit: cover;
 }
+.photo-editor {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 18px;
+}
+.photo-preview .avatar,
+.photo-editor canvas {
+  display: grid;
+  width: clamp(88px, 26vw, 124px);
+  aspect-ratio: 1;
+  height: auto;
+  border-radius: 50%;
+  background-color: #eee9ff;
+  box-shadow: 0 0 0 3px white, 0 0 0 4px var(--line);
+  font-size: 30px;
+}
+.photo-editor canvas {
+  touch-action: none;
+  cursor: grab;
+}
+.photo-editor canvas:active {
+  cursor: grabbing;
+}
+.photo-editor canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.photo-actions {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.photo-crop {
+  grid-column: 1 / -1;
+}
+.photo-crop label {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-weight: 600;
+}
+.photo-crop input {
+  padding: 0;
+  cursor: pointer;
+}
 .avatars {
   display: flex;
   align-items: center;

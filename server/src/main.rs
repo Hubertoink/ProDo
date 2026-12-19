@@ -210,6 +210,7 @@ async fn main() {
         .route("/api/register",post(auth::register))
         .route("/api/login",post(auth::login))
         .route("/api/logout",post(auth::logout))
+        .route("/api/avatar",post(auth::avatar).layer(DefaultBodyLimit::max(64*1024)))
         .route("/api/invite",post(auth::invite))
         .route("/api/access",post(auth::access))
         .route("/api/mcp",post(auth::mcp_token))

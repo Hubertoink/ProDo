@@ -118,6 +118,7 @@ function connectionPanel() {
       <h3>${esc(team.me.teamName || 'Team')} · ${roleNames[team.me.role]}</h3>
       <p>${esc(team.url)}</p><p id="sync-detail" role="status">${esc([statusText, statusDetail].filter(Boolean).join(' · '))}</p>
     </div>${session ? btn('refresh', 'RefreshCw', 'Jetzt synchronisieren', 'plain') : btn('login', 'User', 'Erneut anmelden', 'plain')}
+    ${btn('account', 'User', 'Mein Profil', 'option')}
     ${invoke && session ? `<label class="tick"><input id="keep-session" type="checkbox" ${team.rememberLogin ? 'checked' : ''}>Auf diesem Gerät angemeldet bleiben</label>` : ''}
     ${vault.local && team.me.role !== 'guest' && !team.me.scope ? btn('import-project', 'FolderPlus', 'Lokales Projekt ins Team kopieren', 'option') : ''}
     ${btn('logout', 'Lock', 'Abmelden und Teamkopie entfernen', 'option danger')}`
@@ -281,10 +282,10 @@ function teamAdmin() {
       .map(
         (
           p,
-        ) => `<button type="button" class="row" ${admin && p.id !== team.me.id ? 'data-act="access"' : 'disabled'} data-id="${p.id}">
+        ) => `<button type="button" class="row" ${p.id === team.me.id ? 'data-act="account"' : admin ? 'data-act="access"' : 'disabled'} data-id="${p.id}">
     ${face(p)}<span class="row-title"><b>${esc(p.name)}</b>
     <small>${p.active ? esc(roleNames[p.role] || 'Team') : 'Deaktiviert'}${p.scope ? ' · ' + esc(data.projects.find((x) => x.id === p.scope)?.name) : ''}</small></span>
-    ${p.id === team.me.id ? 'Ich' : admin ? icon('Settings2') : ''}</button>`,
+    ${p.id === team.me.id ? 'Ich ' + icon('Pencil', 15) : admin ? icon('Settings2') : ''}</button>`,
       )
       .join('')}</div>
     ${admin ? btn('access', 'UserPlus', 'Person einladen', 'plain') : ''}

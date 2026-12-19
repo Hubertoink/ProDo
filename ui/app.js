@@ -11,7 +11,8 @@ const icon = (key, n = 17) =>
 const btn = (act, key, label, style = 'icon', id = '', n = 17) =>
   `<button type="button" class="${style}" data-act="${act}" data-id="${id}" title="${esc(label)}" aria-label="${esc(label)}">${key ? icon(key, n) : ''}${style.includes('icon') ? '' : '<span>' + esc(label) + '</span>'}</button>`;
 const face = (p) =>
-  /^assets[/]p[1-4][.]jpg$/.test(p.photo)
+  /^assets[/]p[1-4][.]jpg$/.test(p.photo) ||
+  (typeof p.photo === 'string' && p.photo.length < 65536 && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(p.photo))
     ? `<img class="avatar" alt="${esc(p.name)}" title="${esc(p.name)}" draggable="false" src="${p.photo}">`
     : `<span class="avatar letters" title="${esc(p.name)}">${esc(p.name.slice(0, 2).toUpperCase())}</span>`;
 const faces = (ids) =>
@@ -435,8 +436,7 @@ document.addEventListener('click', (e) => {
       aiPanel();
       break;
     case 'account':
-      if (team) connectionPanel();
-      else profilePanel(data.people[0]);
+      profilePanel(data.people[0]);
       break;
     case 'collapse':
       shell.classList.toggle(narrow.matches ? 'show-nav' : 'compact');
@@ -477,7 +477,7 @@ document.addEventListener('click', (e) => {
       connectionPanel();
       break;
     case 'person':
-      profilePanel(person(id));
+      if (!team) profilePanel(data.people.find((p) => p.id === id));
       break;
     case 'archive':
       archivePanel();

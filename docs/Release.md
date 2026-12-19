@@ -4,16 +4,15 @@
 
 ## Änderungen
 
-- Das Archiv ist eine eigene Seite mit Suche und Boardfilter. Öffne eine archivierte Karte, um Details, Kommentare und Anhänge vor dem Wiederherstellen anzusehen. Neu archivierte Karten zeigen das Archivierungsdatum.
-- Im Profil kannst du lokale Arbeitsbereiche mit dem Papierkorb löschen. Zur Bestätigung gibst du den Namen ein. Teamdaten bleiben erhalten.
-- Die Desktop-App kann deine Anmeldung nach einem Neustart aus dem Systemschlüsselbund wiederherstellen. „Auf diesem Gerät angemeldet bleiben“ ist bei der Anmeldung vorausgewählt und lässt sich im Profil ausschalten.
-- ProDo unterscheidet eine fehlende oder abgelaufene Anmeldung von einer unterbrochenen Netzwerkverbindung.
+- Unter Einstellungen → Mein Profil kannst du ein Profilbild auswählen, den Ausschnitt verschieben und zoomen. Mit „Bild entfernen“ wechselst du zurück zu deinen Initialen.
+- Auf Karten, in Kommentaren und im Team erscheint dein Bild automatisch. Lokale Bilder gehören zum jeweiligen Arbeitsbereich. Im Team kann jedes Mitglied nur das eigene Bild ändern. Übertragen wird der verkleinerte Ausschnitt.
+- Teamserver und Backup erhalten mit jedem Release eine feste Versionsnummer als Docker-Tag. Für automatische Deployments gibt es zusätzlich den Tag latest.
 
-## Update von 1.5.0 oder 1.5.1
+## Update von 1.5.x
 
 Unter Windows und im AppImage öffne **Einstellungen → Nach Updates suchen**. Schließe vor der Installation den MCP-Adapter. Auf Omarchy und Arch Linux mit aktiviertem ProDo-Repository genügt `sudo pacman -Syu`.
 
-Wenn deine bisherige Sitzung beim Neustart endet, melde dich einmal erneut an. Die reguläre Sitzung gilt sieben Tage ab Anmeldung. Auf gemeinsam genutzten Geräten solltest du „Auf diesem Gerät angemeldet bleiben“ ausschalten. Browser und Desktop haben getrennte Anmeldungen.
+Für Profilbilder im Team muss auch der Teamserver aktualisiert werden. Sichere zuerst die Daten. Nach erfolgreichem Abschluss des Release-Workflows kannst du `ghcr.io/hubertoink/prodo:latest` und `ghcr.io/hubertoink/prodo-backup:latest` neu abrufen und gemeinsam deployen. Für eine feste Version verwende bei beiden Images den Tag `{version}`. [Anleitung für Mittwald](https://github.com/Hubertoink/ProDo/blob/v{version}/docs/Betrieb.md)
 
 ## Erstinstallation oder Wechsel von 1.4
 

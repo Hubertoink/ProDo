@@ -120,3 +120,48 @@ jobs:
           (cd dist && sha256sum * | awk '{print "sha256:"$1"\t"$2}' | sort) > target/expected
           diff -u target/expected target/uploaded
           gh release edit "$tag" --draft=false --latest
+  containers:
+    name: Docker-Tags für App und Backup
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: prodo-container-release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Geprüfte Images unverändert als Version und latest veröffentlichen
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          base="ghcr.io/${GITHUB_REPOSITORY,,}"
+          images=("$base-backup" "$base")
+          declare -A digests
+          digest() {
+            docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'
+          }
+          for image in "${images[@]}"; do
+            digests[$image]=$(digest "$image:$GITHUB_SHA")
+            [[ "${digests[$image]}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          done
+          # Finish both version tags before updating latest. Publish the app last.
+          for tag in "$VERSION" latest; do
+            if [[ "$tag" == latest ]]; then
+              current=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+              if [[ "$current" != "v$VERSION" ]]; then
+                echo "Überspringe latest für v$VERSION. Aktuell ist $current."
+                exit 0
+              fi
+            fi
+            for image in "${images[@]}"; do
+              expected="${digests[$image]}"
+              docker buildx imagetools create --prefer-index=false -t "$image:$tag" "$image@$expected"
+              [[ "$(digest "$image:$tag")" == "$expected" ]]
+              echo "- $image:$tag · $expected" >> "$GITHUB_STEP_SUMMARY"
+            done
+          done

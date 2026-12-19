@@ -1,18 +1,19 @@
 # ProDo · ProjectDocumentation
 
-ProDo 1.5.2 für Windows und Linux. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
+ProDo 1.5.3 für Windows und Linux. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
 
 ## Start
 
 ProDo prüft beim Desktop-Start im Hintergrund das öffentliche GitHub-Release. **Einstellungen → Nach Updates suchen** prüft manuell. Ein Klick auf den Hinweis zeigt Änderungen und Installationsoptionen. **Später erinnern** blendet diese Version für 24 Stunden aus. Windows und AppImage laden nach Bestätigung das signierte Paket und starten neu. Unter Arch steuert pacman die Installation. Browser und Docker werden vom Betreiber aktualisiert.
 
-Für **Omarchy und Arch Linux** findest du im [Release](https://github.com/Hubertoink/ProDo/releases/tag/v1.5.2) das Paket für x86_64. Die [Linux-Anleitung](docs/Linux.md) erklärt Installation, Datenordner und MCP.
+Für **Omarchy und Arch Linux** findest du im [Release](https://github.com/Hubertoink/ProDo/releases/tag/v1.5.3) das Paket für x86_64. Die [Linux-Anleitung](docs/Linux.md) erklärt Installation, Datenordner und MCP.
 
 Lade im [aktuellen Release](https://github.com/Hubertoink/ProDo/releases/latest) das **Setup für Windows x64** herunter. Es installiert ProDo für dein Windows-Konto und legt eine Verknüpfung im Startmenü an. Falls WebView2 fehlt, benötigt das Setup zum Nachladen eine Internetverbindung. Bei der Deinstallation bleiben lokale Projekte erhalten.
 
 Alternativ kannst du die Windows-ZIP entpacken und `ProDo.exe` mit installiertem WebView2 direkt starten. Beide Varianten verwenden denselben lokalen Datenordner. Schließe ProDo vor einem Update.
 
 * Über das Profil links unten wechselst du den Arbeitsbereich. Mit **Leeren Arbeitsbereich erstellen** beginnst du mit einem eigenen Projekt. Die bisherigen Boards bleiben erhalten.
+* Unter **Einstellungen → Mein Profil** kannst du ein JPG, PNG oder WebP bis 12 MB auswählen, den Ausschnitt anpassen und das Bild wieder entfernen. Lokale Bilder gehören zum jeweiligen Arbeitsbereich. Im Team wird beim Speichern nur der verkleinerte Ausschnitt mit den Teammitgliedern geteilt. Dafür brauchst du eine Verbindung zum aktualisierten Teamserver.
 * Mit dem Papierkorb neben dem Namen kannst du einen lokalen Arbeitsbereich samt Projekten, Anhängen und Chats löschen. Bestätige dazu den Namen. Falls du den letzten lokalen Bereich löschst, startet ProDo mit einem leeren Bereich. Teamdaten bleiben erhalten.
 * Das **Archiv** in der Seitenleiste zeigt die archivierten Karten aller zugänglichen Boards. Im Boardmenü öffnest du das Archiv mit dem aktuellen Board als Filter. Klicke auf eine Karte, um Details und Anhänge vor dem Wiederherstellen anzusehen. Die Suche berücksichtigt auch Personen, Checklisten, Kommentare und Dateinamen.
 * Über das Plus bei **Projekte** legst du ein Projekt an. Wähle **Board erstellen** unter dem Projektnamen, um weitere Kanban-Boards oder To-do-Listen im selben Projekt anzulegen. Im Boardmenü findest du Vorlagen, Namen und Hintergrund.

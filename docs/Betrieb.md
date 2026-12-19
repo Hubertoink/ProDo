@@ -42,11 +42,20 @@ Für [Container-Hosting bei Mittwald](https://developer.mittwald.de/docs/v2/plat
 
 ### Images und Updates
 
-Der [Server-Workflow](../.github/workflows/server.yml) testet Teamzugang, Synchronisation, Workflows und Sicherungen in einem isolierten Stack. Nach erfolgreicher Prüfung auf `main` veröffentlicht er zwei Images in der GitHub Container Registry. Beide tragen als Tag die vollständige Commit-ID. Der [Windows-Workflow](../.github/workflows/windows.yml) erzeugt die Windows- und Server-ZIPs. GitHub benötigt keinen Mittwald-Schlüssel. Ein neuer Push aktualisiert den laufenden Stack erst, wenn du die Image-Tags in mStudio oder über die CLI umstellst.
+Der [Server-Workflow](../.github/workflows/server.yml) testet Teamzugang, Synchronisation, Workflows und Sicherungen in einem isolierten Stack. Er veröffentlicht die geprüften Images für App und Backup mit der vollständigen Commit-ID. Der [Release-Workflow](../.github/workflows/release.yml) versieht dieselben Images nach Veröffentlichung mit der Versionsnummer und prüft die Digests. Für das aktuelle Release setzt er anschließend `latest`, zuerst beim Backup und zuletzt bei der App. GitHub benötigt dafür keinen Mittwald-Schlüssel.
+
+Für automatisierte Deployments verwendet `compose.mittwald.yaml` standardmäßig diese beiden Images. Falls bereits feste Tags in deiner Umgebung stehen, ändere beide Werte.
+
+```dotenv
+PRODO_IMAGE=ghcr.io/hubertoink/prodo:latest
+PRODO_BACKUP_IMAGE=ghcr.io/hubertoink/prodo-backup:latest
+```
+
+Starte den Deploy nach dem erfolgreichen Abschluss des Release-Workflows. Lasse beide Images neu abrufen und die Dienste mit den aktualisierten Images ersetzen. Ein geänderter Tag allein aktualisiert keine laufenden Container. Für eine feste Version ersetze `latest` bei beiden Images durch dieselbe Versionsnummer, etwa `1.5.3`, oder die vollständige Commit-ID.
 
 1. Hinterlege einen Lesezugang für `ghcr.io` in den Registry-Einstellungen des Mittwald-Projekts. Verwende einen eigenen Stack.
 2. Erzeuge für die erste Installation mit `node tools/init-env.mjs` eine separate Konfiguration in einer frischen Kopie. Bewahre die Werte außerhalb des Repositories auf. `POSTGRES_PASSWORD` ist ein zufälliges Hex-Passwort. `PRODO_SETUP_TOKEN` ist der davon unabhängige Code für das erste Admin-Konto. Die Schlüssel für OpenAI und Bildersuche können leer bleiben.
-3. Setze `PRODO_IMAGE=ghcr.io/hubertoink/prodo:<commit>` und `PRODO_BACKUP_IMAGE=ghcr.io/hubertoink/prodo-backup:<commit>`. Ersetze `<commit>` durch den Tag aus dem erfolgreichen Server-Workflow. Bei Updates Datenbankpasswort, Volumes und Stack-ID beibehalten. Vorher sichern.
+3. Wähle die Image-Tags wie oben beschrieben. Bei Updates Datenbankpasswort, Volumes und Stack-ID beibehalten. Vorher sichern.
 4. Übertrage die Konfiguration mit `mw stack deploy --stack-id <stack-id> --compose-file compose.mittwald.yaml --env-file <geschützte-datei>`. Die CLI liest auch Umgebungsvariablen. Prüfe, welche optionalen API-Schlüssel gesetzt sind.
 5. Richte im Projekt die HTTPS-Subdomain für den Dienst `app` auf `8080/tcp` ein. Die Datenbank heißt intern `prodo-db`. Nur die App bekommt eine Domain. Prüfe `/health` per HTTPS, die Anmeldung, den Schreibzugriff bei Anhängen und die Zeile `ProDo backup` im Sicherungsprotokoll. Ein zusätzlicher Proxy muss WebSocket-Upgrades für `/api/events` unterstützen.
 

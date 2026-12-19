@@ -1,6 +1,6 @@
 # Local packaging recipe for an already built ProDo checkout. See docs/Linux.md.
 pkgname=prodo
-pkgver=1.5.2
+pkgver=1.5.3
 pkgrel=1
 pkgdesc='Kanban, To-do-Listen und Projektdokumentation für kleine Teams'
 arch=('x86_64')

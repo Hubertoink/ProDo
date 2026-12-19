@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS teams (
 );
 INSERT INTO teams(id,name,tick) SELECT 'default','Mein Team',tick FROM clock WHERE id=1 ON CONFLICT DO NOTHING;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'default' REFERENCES teams(id);
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS photo text;
 ALTER TABLE objects ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'default' REFERENCES teams(id);
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'default' REFERENCES teams(id);
 CREATE INDEX IF NOT EXISTS objects_team ON objects(team_id);
