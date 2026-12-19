@@ -29,6 +29,14 @@ CREATE TABLE IF NOT EXISTS teams (
 INSERT INTO teams(id,name,tick) SELECT 'default','Mein Team',tick FROM clock WHERE id=1 ON CONFLICT DO NOTHING;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'default' REFERENCES teams(id);
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS photo text;
+CREATE TABLE IF NOT EXISTS canva_accounts (
+    account text PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    canva_team text NOT NULL, credentials bytea NOT NULL
+);
+CREATE TABLE IF NOT EXISTS canva_settings (
+    team text PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+    folder text NOT NULL DEFAULT '', enabled boolean NOT NULL DEFAULT false
+);
 ALTER TABLE objects ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'default' REFERENCES teams(id);
 ALTER TABLE invites ADD COLUMN IF NOT EXISTS team_id text NOT NULL DEFAULT 'default' REFERENCES teams(id);
 CREATE INDEX IF NOT EXISTS objects_team ON objects(team_id);

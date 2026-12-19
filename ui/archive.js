@@ -86,6 +86,7 @@ function archivedDetails(row) {
     ${c.image ? `<div id="imagebox"><img src="${esc(c.image)}" alt="Titelbild">${c.credit ? photoCredit(c.credit) : ''}</div>` : ''}
     ${section('Zuständig', c.who.map((id) => `<div class="line">${face(person(id))}${esc(person(id).name)}</div>`).join(''))}
     ${section('Beschreibung', text(c.description))}
+    <div class="cv-section"></div>
     ${section('Checkliste', c.items.map((item) => `<div class="line">${icon(item.done ? 'CheckSquare' : 'Square', 16)}
       <span>${esc(item.text)}</span></div>`).join(''))}
     ${section('Abhängigkeiten', (c.depends || []).map((id) => {
@@ -98,6 +99,7 @@ function archivedDetails(row) {
     ${section('Anhänge', (c.files || []).map((f) => `<button type="button" class="text archive-file">${icon('Download')}${esc(f.name)}</button>`).join(''))}
     ${section('Kommentare', c.comments.map((o) => `<div class="comment">${face(person(o.author))}<div><b>${esc(person(o.author).name)}</b>${text(o.text)}</div></div>`).join(''))}
   `, '', null, 'drawer archive-details');
+  bindCanva(form, c, true);
   for (const [i, button] of $$('.archive-file', form).entries()) {
     button.onclick = () => downloadFile(c.files[i].name, c.files[i].data);
   }

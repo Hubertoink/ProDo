@@ -1,6 +1,6 @@
 [package]
 name = "prodo"
-version = "1.5.3"
+version = "1.6.0"
 default-run = "prodo"
 edition = "2021"
 publish = false
@@ -20,6 +20,7 @@ rfd = "0.17"
 reqwest = {version="0.12",default-features=false,features=["rustls-tls","blocking","json"]}
 tokio = { version = "1", features = ["sync", "macros"] }
 tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
+open = "5.4.5"
 
 [target.'cfg(windows)'.dependencies]
 keyring = {version="3.6",features=["windows-native"]}
@@ -29,6 +30,7 @@ keyring = {version="3.6",features=["sync-secret-service","crypto-rust"]}
 
 [features]
 smoke = []
+isolated-preview = []
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 

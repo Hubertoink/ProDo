@@ -1070,7 +1070,7 @@ dependencies = [
 
 [[package]]
 name = "prodo-server"
-version = "1.5.3"
+version = "1.6.0"
 dependencies = [
  "argon2",
  "axum",
@@ -1080,6 +1080,8 @@ dependencies = [
  "lettre",
  "providers",
  "rand_core 0.6.4",
+ "reqwest",
+ "ring",
  "rquickjs",
  "serde",
  "serde_json",

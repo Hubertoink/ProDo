@@ -4,15 +4,17 @@
 
 ## Änderungen
 
-- Unter Einstellungen → Mein Profil kannst du ein Profilbild auswählen, den Ausschnitt verschieben und zoomen. Mit „Bild entfernen“ wechselst du zurück zu deinen Initialen.
-- Auf Karten, in Kommentaren und im Team erscheint dein Bild automatisch. Lokale Bilder gehören zum jeweiligen Arbeitsbereich. Im Team kann jedes Mitglied nur das eigene Bild ändern. Übertragen wird der verkleinerte Ausschnitt.
-- Teamserver und Backup erhalten mit jedem Release eine feste Versionsnummer als Docker-Tag. Für automatische Deployments gibt es zusätzlich den Tag latest.
+- Canva-Designs lassen sich direkt auf Karten und To-dos verknüpfen. Auch Kurzlinks von canva.link funktionieren. Wenn Canva eine Vorschau liefert, erscheint sie automatisch. Alternativ kannst du einen Screenshot einfügen.
+- Bei „Änderungen gewünscht“ öffnet sich ein Kommentarfeld. Rückmeldungen bleiben mit Name, Zeitpunkt und damaligem Status am Design. Mit dem Canva-Filter findest du ausstehende Prüfungen.
+- Mit eingerichtetem Canva-Zugang auf dem Teamserver könnt ihr persönliche Designs suchen und einen gemeinsamen Startordner festlegen. Jede Person verbindet ihr eigenes Konto.
 
 ## Update von 1.5.x
 
 Unter Windows und im AppImage öffne **Einstellungen → Nach Updates suchen**. Schließe vor der Installation den MCP-Adapter. Auf Omarchy und Arch Linux mit aktiviertem ProDo-Repository genügt `sudo pacman -Syu`.
 
-Für Profilbilder im Team muss auch der Teamserver aktualisiert werden. Sichere zuerst die Daten. Nach erfolgreichem Abschluss des Release-Workflows kannst du `ghcr.io/hubertoink/prodo:latest` und `ghcr.io/hubertoink/prodo-backup:latest` neu abrufen und gemeinsam deployen. Für eine feste Version verwende bei beiden Images den Tag `{version}`. [Anleitung für Mittwald](https://github.com/Hubertoink/ProDo/blob/v{version}/docs/Betrieb.md)
+Aktualisiere den Teamserver vor der ersten gemeinsamen Nutzung von Canva. Sichere zuerst die Daten. Nach erfolgreichem Abschluss des Release-Workflows kannst du `ghcr.io/hubertoink/prodo:latest` und `ghcr.io/hubertoink/prodo-backup:latest` neu abrufen. Für eine feste Version verwende bei beiden Images den Tag `{version}`. [Anleitung für Mittwald](https://github.com/Hubertoink/ProDo/blob/v{version}/docs/Betrieb.md)
+
+Links und Rückmeldungen funktionieren ohne Canva-App-Zugang. [Canva einrichten](https://github.com/Hubertoink/ProDo/blob/v{version}/docs/Canva.md). Die offizielle Desktop-Version verwendet den regulären ProDo-Datenordner. Die getrennten lokalen Testdaten der Canva-Beta bleiben in ihrem eigenen Ordner.
 
 ## Erstinstallation oder Wechsel von 1.4
 

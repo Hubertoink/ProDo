@@ -220,6 +220,7 @@ function visible(c) {
     !c.archived &&
     (!filter.who || c.who.includes(filter.who)) &&
     (!filter.label || c.label === filter.label) &&
+    (!filter.canva || c.canva?.some((d) => filter.canva === 'any' || d.status === filter.canva)) &&
     (!filter.due ||
       (filter.due === 'none'
         ? !c.due
@@ -235,13 +236,14 @@ function meta(c) {
   ${c.comments.length ? `<span title="Kommentare">${icon('MessageSquare', 14)}${c.comments.length}</span>` : ''}
   ${!c.due && !c.completed && !c.items.length && !c.comments.length && c.description ? icon('AlignLeft', 15) : ''}
   ${c.files?.length ? `<span title="Anhänge">${icon('Paperclip', 14)}${c.files.length}</span>` : ''}
+  ${canvaBadge(c)}
   ${faces(c.who)}</span>`;
 }
 function task(c, choose, taskIndex) {
   return `<button type="button" class="task" data-id="${esc(c.id)}" ${choose ? choose(c) : 'data-act="card" draggable="true"'}>
     ${c.image ? `<img class="cover" draggable="false" alt="" src="${esc(c.image)}">` : ''}
     <span class="content">${labelTag(c.label)}<strong>${esc(c.title)}</strong>${dependencyBadge(c, taskIndex)}
-    ${c.completed || c.due || c.comments.length || c.who.length || c.items.length || c.description ? meta(c) : ''}</span>
+    ${c.completed || c.due || c.comments.length || c.who.length || c.items.length || c.description || c.canva?.length ? meta(c) : ''}</span>
   </button>`;
 }
 function rowButton({ b, col, c }, where = false) {
@@ -309,6 +311,7 @@ function renderCanvas() {
     }</div>`;
   } else {
     canvas.innerHTML = laneMarkup(board, visible);
+    loadCanvaCovers();
     for (const s of $$('.stack')) s.scrollTop = prev.get(s.dataset.col) || 0;
     updatePanCursor();
   }
@@ -375,6 +378,7 @@ function cardContextMenu(e) {
         copy.id = uid();
         copy.title = ('Kopie · ' + c.title).slice(0, 240).replace(/[\uD800-\uDBFF]$/, '');
         copy.comments = [];
+        resetCanvaReview(copy);
         col.cards.splice(col.cards.indexOf(c) + 1, 0, copy);
       })],
       [mine ? 'User' : 'UserPlus', mine ? 'Meine Zuweisung entfernen' : 'Mir zuweisen',
@@ -386,6 +390,11 @@ function cardContextMenu(e) {
       ['Archive', 'Archivieren', () => change('Karte archiviert', () => archiveCard(c)), 'archive-option'],
     );
   }
+  if (!guest() || c.canva?.length) actions.push(['Palette', 'Canva-Designs', () => {
+    (isSimple(b) ? listItemPanel : cardPanel)(row);
+    $('.cv-add', dialog)?.click();
+    $('.cv-section', dialog)?.scrollIntoView({ block: 'center' });
+  }]);
   popup(target, actions, e.type === 'contextmenu' && e.button === 2 ? e : null);
 }
 canvas.addEventListener('contextmenu', cardContextMenu);
@@ -422,6 +431,9 @@ document.addEventListener('click', (e) => {
       break;
     case 'keys':
       keyPanel();
+      break;
+    case 'canva-settings':
+      canvaSettings();
       break;
     case 'mcp':
       mcpPanel();

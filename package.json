@@ -1,6 +1,6 @@
 {
   "name": "prodo",
-  "version": "1.5.3",
+  "version": "1.6.0",
   "private": true,
   "scripts": {
     "build": "tsc --noEmit && esbuild client/widgets.tsx --bundle --minify --legal-comments=linked --target=es2021 --outfile=ui/widgets.js",

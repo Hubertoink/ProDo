@@ -84,11 +84,13 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
+type ResponseMeta = (u16, Option<String>);
+
 fn transfer(
     req: Request,
     proxy: Option<String>,
     deadline: Instant,
-    meta: &mut Option<oneshot::Sender<Result<u16>>>,
+    meta: &mut Option<oneshot::Sender<Result<ResponseMeta>>>,
     data: mpsc::Sender<std::io::Result<Vec<u8>>>,
 ) -> Result<()> {
     let url = req.url();
@@ -182,7 +184,28 @@ fn transfer(
             &mut len,
             null_mut(),
         ))?;
-        if meta.take().ok_or(NET)?.send(Ok(status as u16)).is_err() {
+        // Keep redirects disabled. Expose only Canva's short-link destination for validation.
+        let location = if (300..400).contains(&status) && super::is_canva_shortlink(url) {
+            let mut buffer = vec![0u16; 8193];
+            let mut size = (buffer.len() * 2) as u32;
+            check(WinHttpQueryHeaders(
+                request.0,
+                WINHTTP_QUERY_LOCATION,
+                null(),
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+                null_mut(),
+            ))?;
+            Some(String::from_utf16(&buffer[..size as usize / 2]).map_err(|_| NET)?)
+        } else {
+            None
+        };
+        if meta
+            .take()
+            .ok_or(NET)?
+            .send(Ok((status as u16, location)))
+            .is_err()
+        {
             return Ok(());
         }
         let mut buf = [0u8; 16384];
@@ -216,12 +239,15 @@ pub async fn send(req: Request, proxy: Option<&str>, timeout: Duration) -> Resul
             }
         }
     });
-    let status = tokio::time::timeout(timeout, rx)
+    let (status, location) = tokio::time::timeout(timeout, rx)
         .await
         .map_err(|_| TIMEOUT)?
         .map_err(|_| NET)??;
-    let response = http::Response::builder()
-        .status(status)
+    let mut builder = http::Response::builder().status(status);
+    if let Some(location) = location {
+        builder = builder.header(http::header::LOCATION, location);
+    }
+    let response = builder
         .body(Body::wrap_stream(ReceiverStream::new(stream)))
         .map_err(|_| NET)?;
     Ok(response.into())

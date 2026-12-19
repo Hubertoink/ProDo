@@ -10,6 +10,31 @@
       throw Error(selector + ' fehlt. ' + document.body.innerText.slice(0, 250));
     };
     (await wait('.task')).click();
+    (await wait('.cv-add')).click();
+    const shortLink = 'https://canva.link/abc123xyz98765';
+    (await wait('.cv-manual-body input')).value = shortLink;
+    (await wait('.cv-attach')).click();
+    (await wait('.cv-design .cv-thumb')).click();
+    const mini = await wait('.cv-picture input[type=file]');
+    const files = new DataTransfer();
+    const surface = document.createElement('canvas');
+    surface.getContext('2d').fillRect(0, 0, 120, 80);
+    const sample = await new Promise(resolve => surface.toBlob(resolve));
+    files.items.add(new File([sample], 'Test.png', { type: 'image/png' }));
+    mini.files = files.files;
+    mini.dispatchEvent(new Event('change'));
+    await wait('.cv-thumb img');
+    const approval = await wait('.cv-status');
+    approval.value = 'changes';
+    approval.dispatchEvent(new Event('change'));
+    const comment = await wait('.cv-response');
+    comment.value = 'Bitte Datum prüfen';
+    comment.dispatchEvent(new Event('input'));
+    (await wait('dialog [type=submit]')).click();
+    (await wait('.task .cv-badge')).click();
+    await wait('.cv-thumb img');
+    if ((await wait('.cv-status')).value !== 'changes') throw Error('Canva-Verknüpfung');
+    if ((await wait('.cv-note p')).textContent !== 'Bitte Datum prüfen') throw Error('Canva-Kommentar');
     (await wait('dialog [name=title]')).value = 'Windows-Test';
     (await wait('.panel-top [data-act=close]')).click();
     (await wait('.discard-confirm[open] .plain')).click();
@@ -28,6 +53,8 @@
     if (
       snapshot.revision < 2 ||
       !snapshot.data.includes('Windows-Test') ||
+      !snapshot.data.includes(shortLink) ||
+      !snapshot.data.includes('Bitte Datum prüfen') ||
       !snapshot.data.includes('dependencyConditions')
     )
       throw Error('SQLite-IPC');
@@ -60,7 +87,7 @@
     (await wait('[data-act=overview]')).click();
     await wait('.metrics');
     await send(
-      'OK · Native WebView2, Kartenschutz, Abhängigkeit, SQLite-IPC, Kalender, To-do-Liste, Workflow, Übersicht',
+      'OK · Native WebView2, Canva-Miniatur, Kartenschutz, Abhängigkeit, SQLite-IPC, Kalender, To-do-Liste, Workflow, Übersicht',
     );
   } catch (e) {
     await send(String(e));

@@ -59,6 +59,9 @@ function unpack(entries, people) {
     if (!uuidPattern.test(e.id) || !uuidPattern.test(e.parent) || !uuidPattern.test(e.project))
       throw Error('Ungültige Server-ID');
     const v = { ...e.body, id: e.id };
+    if (e.kind === 'card' && v.canva !== undefined &&
+        (!Array.isArray(v.canva) || v.canva.some(d=>typeof d?.title !== 'string' || typeof d.url !== 'string')))
+      throw Error('Ungültige Canva-Verknüpfung');
     if (e.kind === 'project') v.boards = [];
     if (e.kind === 'board') v.columns = [];
     if (e.kind === 'column') v.cards = [];

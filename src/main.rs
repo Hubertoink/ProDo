@@ -68,6 +68,8 @@ fn main() {
             desktop::save_provider_proxy,
             desktop::test_provider_network,
             desktop::test_provider_access,
+            desktop::open_canva,
+            desktop::canva_preview,
             desktop::provider,
             desktop::ai_model,
             desktop::ai_stream,
@@ -76,6 +78,9 @@ fn main() {
         ]);
     builder
         .setup(|app| {
+            if cfg!(feature = "isolated-preview") && app.config().identifier != "studio.prodo.canvatest" {
+                return Err("Für die Testversion ist ein separater Datenordner erforderlich.".into());
+            }
             #[cfg(feature = "smoke")]
             let db = Connection::open_in_memory()?;
             #[cfg(not(feature = "smoke"))]

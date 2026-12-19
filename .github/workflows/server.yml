@@ -49,6 +49,7 @@ jobs:
         run: |
           mkdir -p target
           node --test tests/team.test.cjs
+          node --test tests/canva.test.cjs
           node --test tests/app.test.cjs
           docker compose cp app:/usr/local/bin/prodo-server target/mail-test-server
           chmod +x target/mail-test-server

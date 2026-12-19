@@ -19,6 +19,10 @@ services:
       PEXELS_API_KEY: ${PEXELS_API_KEY:-}
       PEXAFY_API_KEY: ${PEXAFY_API_KEY:-}
       PRODO_MODEL: ${PRODO_MODEL:-gpt-6.3-astra}
+      CANVA_CLIENT_ID: ${CANVA_CLIENT_ID:-}
+      CANVA_CLIENT_SECRET: ${CANVA_CLIENT_SECRET:-}
+      CANVA_REDIRECT_URI: ${CANVA_REDIRECT_URI:-}
+      PRODO_CANVA_KEY: ${PRODO_CANVA_KEY:-}
     volumes:
       - files:/data/files
     depends_on:

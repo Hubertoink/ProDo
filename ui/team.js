@@ -355,6 +355,7 @@ function importPanel() {
       const names = new Map(vault.local.people.map((x) => [x.id, x.name]));
       for (const { c } of projectRows(p)) {
         c.who = [];
+        resetCanvaReview(c);
         c.comments = c.comments.map((comment) => ({
           author: team.me.id,
           text: ('[' + (names.get(comment.author) || 'Lokal') + '] ' + comment.text).slice(0, 1500),

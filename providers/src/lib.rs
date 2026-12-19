@@ -19,6 +19,19 @@ async fn send(
     proxy: Option<&str>,
     seconds: u64,
 ) -> Result<Response> {
+    let response = transport(request, proxy, seconds).await?;
+    match response.status().as_u16() {
+        407 => Err(AUTH),
+        403 => Err(BLOCKED),
+        300..=399 => Err(FILTER),
+        _ => Ok(response),
+    }
+}
+async fn transport(
+    request: reqwest::RequestBuilder,
+    proxy: Option<&str>,
+    seconds: u64,
+) -> Result<Response> {
     let timeout = Duration::from_secs(seconds);
     #[cfg(windows)]
     let response = winhttp::send(
@@ -34,13 +47,94 @@ async fn send(
         let _ = proxy;
         request.timeout(timeout).send().await.map_err(|_| NET)?
     };
-    match response.status().as_u16() {
-        407 => Err(AUTH),
-        403 => Err(BLOCKED),
-        300..=399 => Err(FILTER),
-        _ => Ok(response),
+    Ok(response)
+}
+fn canva_code(value: &str) -> bool {
+    (1..=128).contains(&value.len())
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+}
+
+// The short token is not a design ID.
+pub fn is_canva_shortlink(url: &reqwest::Url) -> bool {
+    let path = url.path().strip_prefix('/').unwrap_or_default();
+    url.scheme() == "https"
+        && url.host_str() == Some("canva.link")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.as_str().len() <= 2048
+        && canva_code(path.strip_suffix('/').unwrap_or(path))
+}
+
+fn preview_path(url: &reqwest::Url) -> Result<(&str, String)> {
+    let parts: Vec<_> = url.path().trim_matches('/').split('/').collect();
+    if url.as_str().len() > 8192
+        || url.scheme() != "https"
+        || !matches!(url.host_str(), Some("www.canva.com" | "canva.com"))
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || !(2..=4).contains(&parts.len())
+        || parts[0] != "design"
+        || !parts.iter().skip(1).all(|p| canva_code(p))
+    {
+        return Err(FORMAT);
+    }
+    let id = parts[1];
+    let mut public = format!("https://www.canva.com/design/{id}");
+    if let Some(key) = parts
+        .get(2)
+        .filter(|k| !matches!(**k, "edit" | "view" | "watch"))
+    {
+        public.push('/');
+        public.push_str(key);
+    }
+    public.push_str("/view");
+    Ok((id, public))
+}
+
+// Only contact fixed Canva endpoints. Inspect one redirect without following it.
+// Neither the resolved share URL nor its tracking parameters are returned to ProDo.
+pub async fn canva_preview(link: &str, proxy: Option<&str>) -> Result<String> {
+    if link.len() > 2048 {
+        return Err(FORMAT);
+    }
+    let mut url = reqwest::Url::parse(link).map_err(|_| FORMAT)?;
+    let http = Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| NET)?;
+    if is_canva_shortlink(&url) {
+        let token = url.path().trim_matches('/');
+        let request = http.get(format!("https://canva.link/{token}"));
+        let reply = transport(request, proxy, 5).await?;
+        if !matches!(reply.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            return Err(FORMAT);
+        }
+        let location = reply
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .ok_or(FORMAT)?;
+        url = reqwest::Url::parse(location).map_err(|_| FORMAT)?;
+    }
+    let (id, public) = preview_path(&url)?;
+    let request = http
+        .get("https://api.canva.com/_spi/presentation/_oembed")
+        .query(&[("url", public)]);
+    let data = parse(send(request, proxy, 8).await?).await?;
+    let thumb = data["thumbnail_url"].as_str().ok_or(FORMAT)?;
+    if thumb.starts_with(&format!("https://www.canva.com/design/{id}/screen?"))
+        || thumb.starts_with("https://document-export.canva.com/")
+    {
+        Ok(thumb.to_owned())
+    } else {
+        Err(FORMAT)
     }
 }
+
 pub fn env_name(service: &str) -> Option<&'static str> {
     match service {
         "openai" => Some("OPENAI_API_KEY"),
@@ -472,6 +566,46 @@ pub async fn network_test(service: &str, proxy: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn canva_shortlinks() {
+        let valid = |s: &str| is_canva_shortlink(&reqwest::Url::parse(s).unwrap());
+        assert!(valid("https://canva.link/abc123xyz98765"));
+        assert!(valid("https://canva.link/AbC_12-3/?utm_source=share#page"));
+        for link in [
+            "http://canva.link/abc",
+            "https://canva.link.example.org/abc",
+            "https://user@canva.link/abc",
+            "https://canva.link:8000/abc",
+            "https://canva.link/",
+            "https://canva.link/abc/def",
+            "https://canva.link/abc%2Fdef",
+            "https://canva.link/abc//",
+        ] {
+            assert!(!valid(link), "{link}");
+        }
+    }
+    #[test]
+    fn preview_accepts_only_canva_design_targets() {
+        let url =
+            reqwest::Url::parse("https://www.canva.com/design/DA123/key/edit?tracking=foo#page")
+                .unwrap();
+        assert_eq!(
+            preview_path(&url).unwrap(),
+            (
+                "DA123",
+                "https://www.canva.com/design/DA123/key/view".into()
+            )
+        );
+        for target in [
+            "https://canva.link/next",
+            "https://www.canva.com/login",
+            "https://canva.com@invalid.example/design/DA123",
+            "http://canva.com/design/DA123",
+            "https://canva.com/design/DA123/%2F",
+        ] {
+            assert!(preview_path(&reqwest::Url::parse(target).unwrap()).is_err());
+        }
+    }
     #[test]
     fn pexafy_search_and_credits() {
         assert_eq!(env_name("pexafy"), Some("PEXAFY_API_KEY"));

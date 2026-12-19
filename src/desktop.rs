@@ -1,10 +1,45 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::Value;
 
+const KEYRING: &str = if cfg!(feature = "isolated-preview") {
+    "ProDo Canva Beta"
+} else {
+    "ProDo"
+};
+
+#[tauri::command]
+pub async fn canva_preview(link: String) -> Result<String, String> {
+    #[cfg(feature = "smoke")]
+    if link.starts_with("https://canva.link/") {
+        return Err("Test ohne Netzwerk".into());
+    }
+    providers::canva_preview(&link, provider_proxy()?.as_deref())
+        .await
+        .map_err(String::from)
+}
+
+#[tauri::command]
+pub fn open_canva(url: String) -> Result<(), &'static str> {
+    let parsed = reqwest::Url::parse(&url).map_err(|_| "Ungültiger Canva-Link.")?;
+    let standard = parsed.scheme() == "https"
+        && matches!(parsed.host_str(), Some("www.canva.com" | "canva.com"))
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.port().is_none()
+        && (parsed.path() == "/api/oauth/authorize"
+            || ["/design/", "/d/", "/api/design/"]
+                .iter()
+                .any(|p| parsed.path().starts_with(p)));
+    if !standard && !providers::is_canva_shortlink(&parsed) {
+        return Err("Ungültiger Canva-Link.");
+    }
+    open::that_detached(parsed.as_str()).map_err(|_| "Browser konnte nicht geöffnet werden.")
+}
+
 #[cfg(any(windows, target_os = "linux"))]
 fn entry(service: &str) -> Result<keyring::Entry, String> {
     let id = providers::env_name(service).ok_or("Unbekannter Dienst")?;
-    keyring::Entry::new("ProDo", id).map_err(|_| "Schlüsselverwaltung nicht verfügbar.".into())
+    keyring::Entry::new(KEYRING, id).map_err(|_| "Schlüsselverwaltung nicht verfügbar.".into())
 }
 fn key(service: &str) -> Option<String> {
     #[cfg(any(windows, target_os = "linux"))]
@@ -47,7 +82,7 @@ pub fn team_session(
     token: Option<String>,
 ) -> Result<Option<String>, String> {
     const ERROR: &str = "Die Schlüsselverwaltung für die Team-Anmeldung ist nicht verfügbar.";
-    let entry = keyring::Entry::new("ProDo", "TEAM_SESSION").map_err(|_| ERROR)?;
+    let entry = keyring::Entry::new(KEYRING, "TEAM_SESSION").map_err(|_| ERROR)?;
     session_credential(&entry, &action, &url, &id, token)
 }
 
@@ -109,7 +144,7 @@ fn desktop_session_is_bound_to_the_team_and_account() {
 
 #[cfg(windows)]
 fn proxy_entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new("ProDo", "WINDOWS_PROVIDER_PROXY")
+    keyring::Entry::new(KEYRING, "WINDOWS_PROVIDER_PROXY")
         .map_err(|_| "Windows-Anmeldeinformationsverwaltung nicht verfügbar.".into())
 }
 

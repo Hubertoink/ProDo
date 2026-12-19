@@ -91,6 +91,9 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
         let kind: &str = row.get(3);
         if kind == "card" {
             if a.readonly {
+                if let Some(fields) = body.as_object_mut() {
+                    fields.remove("canva");
+                }
                 body["image"] = json!("");
                 body["files"] = json!([]);
             } else {
@@ -288,6 +291,7 @@ pub(super) fn shape(kind: &str, v: &Value) -> bool {
                 && valid_str(&v["label"], 80)
                 && strings(&v["who"])
                 && valid_dependencies(v)
+                && canva::valid_links(v.get("canva"))
                 && date(&v["completed"])
                 && (v["due"].is_null() || date(&v["due"]))
                 && v["items"].as_array().is_some_and(|a| {
@@ -327,7 +331,7 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
         }
         let prev = tx
             .query_opt(
-                "SELECT rev,project,kind,actor,team_id FROM objects WHERE id=$1",
+                "SELECT rev,project,kind,actor,team_id,body->'canva' FROM objects WHERE id=$1",
                 &[&item.id],
             )
             .await?;
@@ -342,7 +346,7 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
                 return Err(FORBIDDEN);
             }
         }
-        if prev.map(|r| r.get::<_, i64>(0)).unwrap_or(0) != item.rev {
+        if prev.as_ref().map(|r| r.get::<_, i64>(0)).unwrap_or(0) != item.rev {
             return Err(CONFLICT);
         }
         if item.deleted {
@@ -374,6 +378,10 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
             return Err(BAD);
         }
         if item.kind == "card" {
+            let old = prev.as_ref().and_then(|row| row.get::<_, Option<Value>>(5));
+            if !canva::feedback_authors(&item.body["canva"], old.as_ref(), &a.id) {
+                return Err(FORBIDDEN);
+            }
             store_file(&app, &a.team, &mut item.body["image"], true).await?;
             if !item.body["files"].is_null() {
                 let files = item.body["files"].as_array_mut().ok_or(BAD)?;

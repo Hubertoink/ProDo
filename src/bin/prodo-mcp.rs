@@ -33,7 +33,11 @@ fn config() -> Result<Source> {
                 Some(p) => PathBuf::from(p),
                 None => data_dir()
                     .ok_or("Bitte SQLite-Pfad übergeben.")?
-                    .join("studio.prodo.preview")
+                    .join(if cfg!(feature = "isolated-preview") {
+                        "studio.prodo.canvatest"
+                    } else {
+                        "studio.prodo.preview"
+                    })
                     .join("prodo.sqlite3"),
             };
             Ok(Source::Local(path))

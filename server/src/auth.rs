@@ -308,7 +308,7 @@ pub struct Avatar {
     photo: String,
 }
 
-fn validate_photo(photo: &str) -> Res<()> {
+pub(super) fn validate_photo(photo: &str) -> Res<()> {
     let encoded = photo.strip_prefix("data:image/webp;base64,").ok_or(BAD)?;
     let bytes = STANDARD.decode(encoded).map_err(|_| BAD)?;
     let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(|_| BAD)?;

@@ -171,7 +171,8 @@ function teamPanel() {
 }
 function protectCard(form, draft, card, archiveAction = 'archive-card') {
   // Only named card fields are saved. The photo query and credentials have no name.
-  const values = () => JSON.stringify([Array.from(new FormData(form)), draft.items]);
+  const values = () => JSON.stringify([Array.from(new FormData(form)), draft.items, draft.canva,
+    $$('.cv-manual-body input, .cv-response',form).map(el=>el.value).filter(Boolean)]);
   const original = values(),
     image = draft.image,
     credit = draft.credit,
@@ -307,6 +308,7 @@ function cardPanel({ b, col, c }) {
     <div class="field"><span>Zuständig</span><div class="choices">${people}</div></div>
     ${dependencyPicker()}
     ${field('Beschreibung', contentBox('description', draft.description, 'Details und Notizen …'))}
+    <div class="cv-section"></div>
     <div class="field"><span>Checkliste</span><div id="items"></div>
       <div class="line">${input('next', '', 'placeholder="Neuer Punkt" maxlength="250" aria-label="Neuer Punkt"')}${btn('item', 'Plus', 'Punkt hinzufügen', 'icon plain')}</div>
     </div>
@@ -321,6 +323,7 @@ function cardPanel({ b, col, c }) {
       const target = boardForCard(form, b);
       const dest = target.columns.find((x) => x.id === fd.get('col'));
       if (!canSaveDependencies(form, fd, projectFor(b), c, col, dest)) return;
+      saveCanvaFeedback(form, draft);
       draft.title = fd.get('title').trim();
       draft.who = fd.getAll('who');
       readDependencies(fd, draft);
@@ -403,6 +406,7 @@ function cardPanel({ b, col, c }) {
   }
   showImage();
   extras(form, draft, showImage);
+  bindCanva(form, draft);
   if (!guest()) protectCard(form, draft, c);
   $('.upload', form).onclick = () => picker.click();
   picker.onchange = async () => {
@@ -440,7 +444,7 @@ function findPanel(mine = false) {
     const term = query.value.toLocaleLowerCase().trim();
     $('.matches', form).innerHTML = results(
       matches.filter(({ b, c }) =>
-        [b.name, projectFor(b).name, c.title, c.description, c.result].some((t) =>
+        [b.name, projectFor(b).name, c.title, c.description, c.result, ...(c.canva || []).map(d=>d.title)].some((t) =>
           t.toLocaleLowerCase().includes(term),
         ),
       ),
@@ -454,6 +458,7 @@ function filterPanel() {
     'Karten filtern',
     field('Zuständig', select('who', [['', 'Alle Personen'], ...personOptions()], filter.who)) +
       field('Label', select('label', [['', 'Alle Labels'], ...labelOptions()], filter.label)) +
+      field('Canva', select('canva', [['', 'Alle Karten'], ['any', 'Mit Canva-Design'], ...canvaStates], filter.canva)) +
       field(
         'Fälligkeit',
         select(
@@ -555,8 +560,8 @@ function settingsPanel() {
     ${btn('account', 'User', 'Mein Profil', 'option')}
     ${btn('team', 'Users', 'Team verwalten', 'option')}
     </div>
-    <div>${btn('template', 'Layers', 'Board aus Vorlage', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
-    <div class="inset"><h3>ProDo 1.5.3</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
+    <div>${btn('template', 'Layers', 'Board aus Vorlage', 'option')}${btn('canva-settings', 'Palette', 'Canva', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
+    <div class="inset"><h3>ProDo 1.6.0</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
     ${invoke ? btn('update', 'RefreshCw', 'Nach Updates suchen', 'option') : ''}
     <div class="line"><span class="row-title">Neue Karte</span><kbd>N</kbd></div>
     <div class="line"><span class="row-title">Suche</span><kbd>Strg K</kbd></div>

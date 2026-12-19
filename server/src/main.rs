@@ -15,6 +15,7 @@ use tokio_postgres::NoTls;
 use tower_http::{cors::CorsLayer, services::ServeDir, set_header::SetResponseHeaderLayer};
 use uuid::Uuid;
 mod auth;
+mod canva;
 mod mail;
 mod openai_keys;
 mod operator;
@@ -29,6 +30,7 @@ struct App {
     hash_slots: Arc<Semaphore>,
     api_slots: Arc<Semaphore>,
     keys: openai_keys::SessionKeys,
+    canva: Option<Arc<canva::Canva>>,
     mail: Option<Arc<mail::Mailer>>,
 }
 struct ErrMsg(StatusCode, &'static str);
@@ -164,6 +166,7 @@ async fn main() {
         hash_slots: Arc::new(Semaphore::new(3)),
         api_slots: Arc::new(Semaphore::new(3)),
         keys: openai_keys::SessionKeys::new(),
+        canva: canva::configured().map(Arc::new),
         mail: mail::Mailer::configured(),
     };
     tokio::fs::create_dir_all(&app.files).await.unwrap();
@@ -201,6 +204,8 @@ async fn main() {
     };
     let router=Router::new()
         .route("/health",get(health))
+        .route("/api/canva",post(canva::handle).layer(DefaultBodyLimit::max(16*1024)))
+        .route("/api/canva/callback",get(canva::callback))
         .route("/api/mail",get(mail::status).post(mail::account).layer(DefaultBodyLimit::max(4096)))
         .route("/api/forgot",post(mail::forgot).layer(DefaultBodyLimit::max(4096)))
         .route("/api/reset",post(mail::reset).layer(DefaultBodyLimit::max(4096)))
@@ -222,7 +227,7 @@ async fn main() {
         .fallback_service(ServeDir::new(ui))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL,HeaderValue::from_static("no-store")))
         .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS,HeaderValue::from_static("nosniff")))
-        .layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY,HeaderValue::from_static("default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")))
+        .layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY,HeaderValue::from_static("default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://document-export.canva.com https://www.canva.com/design/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")))
         .layer(cors).with_state(app);
     let bind = env::var("PRODO_BIND").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&bind).await.unwrap();

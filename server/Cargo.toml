@@ -1,6 +1,6 @@
 [package]
 name = "prodo-server"
-version = "1.5.3"
+version = "1.6.0"
 edition = "2021"
 publish = false
 
@@ -23,3 +23,5 @@ tokio-stream = "0.1"
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls-tls"] }
 url = "2"
 image-webp = "0.2.4"
+ring = "0.17"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

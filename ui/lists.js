@@ -47,7 +47,7 @@ function simpleRow({ c, col }) {
       <i>${icon('Check', 14)}</i>
     </label>
     <button class="simple-title" data-act="card" data-id="${c.id}">
-      <span>${esc(c.title)}${dependencyBadge(c)}</span>
+      <span>${esc(c.title)}${dependencyBadge(c)}${canvaBadge(c)}</span>
       ${!done && c.due ? shortDate(c.due, false) : ''}
     </button>
     <button class="simple-who ${assignees ? 'assigned' : ''}" data-id="${c.id}" data-act="list-person" title="${esc(assignees || 'Zuweisen')}" aria-label="Zuständig · ${esc(assignees || 'Zuweisen')}" ${guest() ? 'disabled' : ''}>${assignees ? faces(c.who) : icon('UserPlus', 16)}</button>
@@ -189,6 +189,7 @@ function assignListItem(target, id) {
   ]);
 }
 function listItemPanel({ b, col, c }) {
+  const draft = { ...c, canva: structuredClone(c.canva) };
   const people = data.people
     .filter((p) => p.active !== false || c.who.includes(p.id))
     .map(
@@ -204,6 +205,7 @@ function listItemPanel({ b, col, c }) {
     <div class="field"><span>Zuständig</span><div class="choices">${people}</div></div>
     ${dependencyPicker()}
     ${field('Notiz', contentBox('description', c.description, 'Details ergänzen …'))}
+    <div class="cv-section"></div>
     <label class="tick"><input name="done" type="checkbox" ${col.done ? 'checked' : ''}>Erledigt</label>`,
     guest() ? '' : 'Speichern',
     (fd) => {
@@ -213,12 +215,14 @@ function listItemPanel({ b, col, c }) {
         isSimple(target) ? k.done === fd.has('done') : k.id === fd.get('col'),
       );
       if (!canSaveDependencies(form, fd, projectFor(b), c, col, dest)) return;
+      saveCanvaFeedback(form, draft);
       commit(
         target !== b ? 'Aufgabe verschoben · ' + target.name : 'Aufgabe gespeichert',
         () => {
           c.title = fd.get('title').trim();
           c.who = fd.getAll('who');
           c.description = fd.get('description').trim();
+          if (draft.canva) c.canva = draft.canva;
           c.due = fd.get('due') || null;
           readDependencies(fd, c);
           if (dest && col !== dest) moveCard(b, c, col, dest);
@@ -235,7 +239,8 @@ function listItemPanel({ b, col, c }) {
   bindCardLocation(form, b, col, c);
   bindDependencies(form, b, c);
   if (guest()) for (const el of $$('input,textarea', form)) el.disabled = true;
-  else protectCard(form, c, c, 'archive-item');
+  else protectCard(form, draft, c, 'archive-item');
+  bindCanva(form, draft);
 }
 function archiveCompleted() {
   const completed = rows(board).filter((x) => x.col.done && !x.c.archived);
