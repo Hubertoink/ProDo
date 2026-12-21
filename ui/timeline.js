@@ -122,6 +122,7 @@ function renderTimeline() {
   for (const el of $$('[data-jump]', canvas))
     el.onclick = () => {
       const k = +el.dataset.jump;
+      scroller.scrollLeft = 0;
       if (!k) timeline.anchor = today;
       else if (scale === 'month') {
         const d = new Date(timeline.anchor + 'T00:00:00Z');
@@ -132,6 +133,7 @@ function renderTimeline() {
     };
   for (const el of $$('[data-date-focus]', canvas))
     el.onclick = () => {
+      scroller.scrollLeft = 0;
       timeline.anchor = el.dataset.dateFocus;
       renderTimeline();
     };

@@ -166,6 +166,7 @@
   pointer-events: none;
 }
 .plan-overlay svg {
+  display: block;
   width: 100%;
   height: 100%;
   stroke: #7964b3;
@@ -195,7 +196,7 @@
   filter: brightness(0.95);
 }
 .plan-bar i {
-  width: min(10px,23%);
+  width: min(10px, 23%);
   height: 100%;
   cursor: ew-resize;
 }

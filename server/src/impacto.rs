@@ -126,7 +126,7 @@ pub async fn bridge(State(app): State<App>, h: HeaderMap, Json(input): Json<Inpu
     let op = input.action.as_str();
     let mut db = app.db().await?;
     let tx = db.transaction().await?;
-    if !matches!(op, "read" | "status" | "options") {
+    if !matches!(op, "read" | "status" | "options" | "overview") {
         auth::lock(&tx).await?;
     }
     if op == "pair" {
@@ -174,6 +174,25 @@ pub async fn bridge(State(app): State<App>, h: HeaderMap, Json(input): Json<Inpu
             tx.commit().await?;
             app.changed(&team);
         }
+        return Ok(Json(out));
+    }
+    if op == "overview" {
+        // One aggregate per linked, non-archived board. ImpactO intersects the
+        // result with the caller's visible measures before returning it.
+        let mut totals = json!({});
+        for row in tx.query("SELECT l.item, count(c.id),count(c.id) FILTER(WHERE k.body->>'done'='true')
+          FROM impact_boards l
+          JOIN objects b ON b.id=l.board AND b.team_id=l.team
+          JOIN objects p ON p.id=b.project AND p.team_id=l.team
+          LEFT JOIN objects k ON k.parent=b.id AND k.kind='column' AND k.team_id=l.team
+          LEFT JOIN objects c ON c.parent=k.id AND c.kind='card' AND c.team_id=l.team
+            AND c.body->>'archived' IS DISTINCT FROM 'true'
+          WHERE l.team=$1 AND l.tenant=$2 AND ($3::text IS NULL OR b.project=$3)
+            AND b.body->>'archived' IS DISTINCT FROM 'true' AND p.body->>'archived' IS DISTINCT FROM 'true'
+          GROUP BY l.item",&[&team,&tenant,&scope]).await? {
+            totals[row.get::<_,&str>(0)]=json!({"total":row.get::<_,i64>(1),"done":row.get::<_,i64>(2)});
+        }
+        out["totals"] = totals;
         return Ok(Json(out));
     }
     let item = id(&input.item)?;
