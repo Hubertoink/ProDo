@@ -1,6 +1,14 @@
 # ProDo · ProjectDocumentation
 
-ProDo 1.7.1 für Windows und Linux. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
+ProDo 1.8.0 für Windows und Linux. Der Desktop arbeitet lokal in SQLite. Der optionale Teamserver stellt die gleiche Oberfläche im Browser bereit und speichert gemeinsame Projekte in PostgreSQL.
+
+## Zeitplan und ImpactO
+
+Öffne **Zeitplan** im Kanban-Board oder das Zeitplansymbol neben dem Titel einer To-do-Liste. Tag, Woche und Monat ändern den Maßstab. „Ganzes Projekt“ schließt alle aktiven Boards ein. In den Kartendetails unter Fälligkeit gibt es Start und Meilenstein. Ohne Start zählt nur der Fälligkeitstag. Ziehe einen Balken oder seine Kanten, um die Daten zu ändern. Verknüpfungen zeigen Voraussetzungen an. Eine Terminverschiebung verschiebt andere Aufgaben nicht automatisch. Die Karte selbst bietet die Alternative per Tastatur.
+
+Für die optionale Verbindung setzt der Betreiber am Teamserver IMPACTO_URL (HTTPS-Ursprung von ImpactO) und IMPACTO_BRIDGE_KEY (eigener zufälliger Schlüssel mit mindestens 32 Bytes). ImpactO braucht denselben Schlüssel als PRODO_BRIDGE_KEY und den Teamserver als PRODO_URL. Nur für lokale Tests ist HTTP auf Loopback erlaubt. Beide Server müssen einander vertrauen. Schlüssel ausschließlich in den privaten Umgebungseinstellungen hinterlegen.
+
+Unter **Einstellungen → ImpactO verbinden** erzeugst du einen zehn Minuten gültigen Einmalcode für dein eigenes Teamkonto. In ImpactO unter Einstellungen eintragen. Du kannst dann eine Maßnahme in ein Projekt oder Board übernehmen oder mit einem vorhandenen Board verbinden. Sichtbar sind die übernommenen Angaben für verbundene Personen desselben Mandanten mit Boardzugriff. Das Trennen eines Kontos löscht weder Boards noch die Zuordnung für andere Personen. Die Zuordnung selbst kann in ImpactO aufgehoben werden. Ohne Verbindung funktionieren Board und Zeitplan unabhängig.
 
 ## Start
 
@@ -14,7 +22,7 @@ Mit [Canva in ProDo](docs/Canva.md) verknüpfst du Designs mit Karten und To-dos
 
 ProDo prüft beim Desktop-Start im Hintergrund das öffentliche GitHub-Release. **Einstellungen → Nach Updates suchen** prüft manuell. Ein Klick auf den Hinweis zeigt Änderungen und Installationsoptionen. **Später erinnern** blendet diese Version für 24 Stunden aus. Windows und AppImage laden nach Bestätigung das signierte Paket und starten neu. Unter Arch steuert pacman die Installation. Browser und Docker werden vom Betreiber aktualisiert.
 
-Für **Omarchy und Arch Linux** findest du im [Release](https://github.com/Hubertoink/ProDo/releases/tag/v1.7.1) das Paket für x86_64. Die [Linux-Anleitung](docs/Linux.md) erklärt Installation, Datenordner und MCP.
+Für **Omarchy und Arch Linux** findest du im [Release](https://github.com/Hubertoink/ProDo/releases/tag/v1.8.0) das Paket für x86_64. Die [Linux-Anleitung](docs/Linux.md) erklärt Installation, Datenordner und MCP.
 
 Lade im [aktuellen Release](https://github.com/Hubertoink/ProDo/releases/latest) das **Setup für Windows x64** herunter. Es installiert ProDo für dein Windows-Konto und legt eine Verknüpfung im Startmenü an. Falls WebView2 fehlt, benötigt das Setup zum Nachladen eine Internetverbindung. Bei der Deinstallation bleiben lokale Projekte erhalten.
 

@@ -207,21 +207,26 @@ function renderHeader() {
       ['board', 'Columns', 'Board'],
       ['list', 'List', 'Liste'],
       ['calendar', 'Calendar', 'Kalender'],
+      ['timeline', 'Gantt', 'Zeitplan'],
       ['docs', 'FileText', 'Dokumentation'],
     ]
       .map(([v, k, t]) => btn('view', k, t, 'tab ' + (view === v ? 'active' : ''), v, 17))
       .join('')}</nav>
     <div class="spacer"></div>
     ${
-      view === 'docs'
+      view === 'timeline' ? btn('filter', 'ListFilter', active ? 'Filter · ' + active : 'Filter', 'tool') : view === 'docs'
         ? btn('print', 'FileText', 'PDF', 'tool') + btn('export', 'FileDown', 'Markdown', 'tool')
         : `${btn('filter', 'ListFilter', active ? 'Filter · ' + active : 'Filter', 'tool ' + (active ? 'on' : ''), '', 18)}
     ${btn('sort', 'ArrowUpDown', 'Sortieren', 'tool')}
     ${view === 'list' ? btn('add', 'Plus', 'Karte', 'tool new-col', board.columns[0].id) : btn('col-add', 'Plus', 'Spalte', 'tool new-col')}`
     }
   </div>`;
-  if (isSimple(board)) $('header .toolbar').remove();
+  if (isSimple(board)) {
+    $('header .toolbar').remove();
+    $('header .star').insertAdjacentHTML('beforebegin',view==='timeline'?btn('view','List','Zur Liste','icon','board'):btn('view','Gantt','Zeitplan','icon','timeline'));
+  }
   boardButtons();
+  impactHeader();
 }
 function visible(c) {
   return (
@@ -255,7 +260,7 @@ function cardExcerpt(description) {
   return `<span class="card-excerpt">${esc(preview)}</span>`;
 }
 function task(c, choose, taskIndex) {
-  return `<button type="button" class="task" data-id="${esc(c.id)}" ${choose ? choose(c) : 'data-act="card" draggable="true"'}>
+  return `<button type="button" class="task" data-id="${esc(c.id)}" ${choose ? choose(c) : 'data-act="card"'}>
     ${c.image ? `<img class="cover" draggable="false" alt="" src="${esc(c.image)}">` : ''}
     <span class="content">${labelTag(c.label)}<strong>${esc(c.title)}</strong>${cardExcerpt(c.description)}${dependencyBadge(c, taskIndex)}
     ${c.completed || c.due || c.comments.length || c.who.length || c.items.length || c.files?.length || c.canva?.length ? meta(c, false) : ''}</span>
@@ -298,11 +303,14 @@ function renderCanvas() {
   const prev = new Map($$('.stack').map((el) => [el.dataset.col, el.scrollTop]));
   const focus = listFocus();
   endPan();
-  canvas.className = view === 'archive' ? 'archive' : isSimple(board) ? 'simple' : view;
+  canvas.className = view === 'archive' ? 'archive' : view==='timeline' ? 'timeline' : isSimple(board) ? 'simple' : view;
   canvas.setAttribute('aria-label', view === 'archive' ? 'Archivierte Projekte, Boards und Karten' : 'Aufgaben');
   unmountCalendar();
+  timeline.observer?.disconnect();
   if (view === 'archive') {
     renderArchive();
+  } else if (view === 'timeline') {
+    renderTimeline();
   } else if (isSimple(board)) {
     renderSimple(focus);
   } else if (view === 'calendar') {
@@ -345,6 +353,7 @@ function render() {
   shell.classList.toggle('restricted', !!team?.me.scope);
   document.title = (view === 'archive' ? 'Archiv' : board.name) + ' – ProDo';
   paint(board?.theme ?? 0);
+  impactTarget();
   renderNav();
   renderHeader();
   renderCanvas();
@@ -459,6 +468,9 @@ document.addEventListener('click', (e) => {
       break;
     case 'canva-settings':
       canvaSettings();
+      break;
+    case 'impact-settings':
+      impactSettings();
       break;
     case 'mcp':
       mcpPanel();
@@ -619,7 +631,7 @@ document.addEventListener('click', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if (dialog.open || !data || shell.hidden) return;
+  if (dialog.open || !data || shell.hidden || dragging) return;
   if (e.key === 'Escape' && !menu.hidden) {
     menuTarget.focus();
     closeMenu();
@@ -707,70 +719,7 @@ function enableBoardPan(canvas, signal) {
 }
 enableBoardPan(canvas);
 window.addEventListener('blur', endPan);
-let dragging, holder;
-function cleanDrag() {
-  $('.dragging')?.classList.remove('dragging');
-  holder?.remove();
-  holder = null;
-  dragging = null;
-}
-canvas.addEventListener('dragstart', (e) => {
-  const node = e.target.closest('.task');
-  if (guest()) {
-    e.preventDefault();
-    return;
-  }
-  if (!node) return;
-  dragging = rows(board).find((x) => x.c.id === node.dataset.id);
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', dragging.c.title);
-  holder = document.createElement('div');
-  holder.className = 'slot';
-  requestAnimationFrame(() => {
-    if (dragging) node.classList.add('dragging');
-  });
-});
-canvas.addEventListener('dragover', (e) => {
-  const lane = e.target.closest('.lane');
-  if (!dragging || !lane) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'move';
-  const stack = $('.stack', lane);
-  const next =
-    $$('.task:not(.dragging)', stack).find((n) => {
-      const r = n.getBoundingClientRect();
-      return e.clientY < r.top + r.height / 2;
-    }) || $('.new-card', stack);
-  if (holder.nextElementSibling !== next) stack.insertBefore(holder, next);
-  const r = stack.getBoundingClientRect();
-  if (e.clientY > r.bottom - 32) stack.scrollTop += 12;
-  if (e.clientY < r.top + 28) stack.scrollTop -= 12;
-  if (e.clientX > innerWidth - 45) canvas.scrollLeft += 16;
-  if (e.clientX < canvas.getBoundingClientRect().left + 40) canvas.scrollLeft -= 16;
-});
-canvas.addEventListener('drop', (e) => {
-  if (!dragging || !holder.parentNode) return;
-  e.preventDefault();
-  const to = board.columns.find((x) => x.id === holder.parentNode.dataset.col);
-  const before = to.cards.find((c) => c.id === holder.nextElementSibling?.dataset.id);
-  const { b, col, c } = dragging;
-  cleanDrag();
-  if (col === to && sortKey(b, col) !== 'manual') {
-    const active = orderedCards(b, col, (card) => !card.archived);
-    const from = active.indexOf(c);
-    if (before === c || active.slice(from + 1).find(visible) === before) return;
-    change('Spalte manuell sortiert', () => {
-      active.splice(from, 1);
-      active.splice(before ? active.indexOf(before) : active.length, 0, c);
-      let i = 0;
-      col.cards = col.cards.map((card) => card.archived ? card : active[i++]);
-      setCardSort(b, col, 'manual');
-    });
-    return;
-  }
-  change('Karte verschoben', () => moveCard(b, c, col, to, before));
-});
-document.addEventListener('dragend', cleanDrag);
+let dragging;
 document.addEventListener('DOMContentLoaded', async () => {
   try {
     if (hosted) return await startHosted();

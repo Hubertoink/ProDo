@@ -49,7 +49,9 @@ function cardToolsMarkup(draft) {
     ${pane(
       'due',
       'Fälligkeit',
-      `${input('due', draft.due, 'aria-label="Fällig am" type="date" min="0001-01-01" max="9999-12-31"')}
+      `${field('Start', input('start', draft.start, 'type="date" min="0001-01-01" max="9999-12-31"'))}
+      <label class="choice"><input type="checkbox" name="milestone" ${draft.milestone ? 'checked':''}>Meilenstein</label>
+      <small>Fällig am</small>${input('due', draft.due, 'aria-label="Fällig am" type="date" min="0001-01-01" max="9999-12-31"')}
       <div class="date-quick">
         ${[
           [0, 'Heute'],
@@ -119,7 +121,7 @@ function bindCardTools(form, draft, b) {
         ? `<button type="button" data-edit="label" aria-label="Label ändern">${tag(label.value)}</button>`
         : '') +
       (date.value
-        ? `<button type="button" data-edit="due" aria-label="Fälligkeit ändern">${icon('CalendarDays', 14)}${esc(dateText(date.value))}</button>`
+        ? `<button type="button" data-edit="due" aria-label="Fälligkeit ändern">${icon('CalendarDays', 14)}${esc(($('[name=milestone]',tools).checked ? '◆ ' : $('[name=start]',tools).value ? dateText($('[name=start]',tools).value)+' – ' : '') + dateText(date.value))}</button>`
         : '');
     if (guest()) for (const el of $$('button', values)) el.disabled = true;
   }
@@ -187,7 +189,10 @@ function bindCardTools(form, draft, b) {
     true,
   );
   date.oninput = update;
+  $('[name=start]',tools).oninput=update;
+  $('[name=milestone]',tools).onchange=update;
   date.oninvalid = () => open('due');
+  $('[name=start]',tools).oninvalid=()=>open('due');
   date.onkeydown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -200,6 +205,7 @@ function bindCardTools(form, draft, b) {
   for (const el of $$('[data-date]', tools))
     el.onclick = () => {
       date.value = el.dataset.date;
+      if (!date.value) { $('[name=start]',tools).value=''; $('[name=milestone]',tools).checked=false; }
       update();
       close('due', true);
     };

@@ -321,7 +321,7 @@ function cardPanel({ b, col, c }) {
       draft.title = fd.get('title').trim();
       draft.who = fd.getAll('who');
       readDependencies(fd, draft);
-      draft.due = fd.get('due') || null;
+      if (!readSchedule(draft,fd)) return;
       saveDescription(draft, fd);
       for (const field of ['label', 'result']) draft[field] = fd.get(field).trim();
       draft.items = draft.items.filter((x) => x.text.trim());
@@ -593,10 +593,11 @@ function settingsPanel() {
     ${board && !guest() ? btn('colors', 'Palette', 'Board-Hintergrund', 'option') : ''}
     ${btn('connection', 'Globe', 'Arbeitsbereich & Teamserver', 'option')}
     ${btn('account', 'User', 'Mein Profil', 'option')}
+    ${team && session && !guest() && team.me.impactEnabled ? btn('impact-settings','Link2','ImpactO verbinden','option') : ''}
     ${btn('team', 'Users', 'Team verwalten', 'option')}
     </div>
     <div>${board && !guest() ? btn('template', 'Layers', 'Board aus Vorlage', 'option') : ''}${btn('canva-settings', 'Palette', 'Canva', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
-    <div class="inset"><h3>ProDo 1.7.1</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
+    <div class="inset"><h3>ProDo 1.8.0</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
     ${invoke ? btn('update', 'RefreshCw', 'Nach Updates suchen', 'option') : ''}
     <div class="line"><span class="row-title">Neue Karte</span><kbd>N</kbd></div>
     <div class="line"><span class="row-title">Suche</span><kbd>Strg K</kbd></div>

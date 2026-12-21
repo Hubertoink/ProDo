@@ -19,6 +19,18 @@ pub async fn canva_preview(link: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn open_impacto(url: String) -> Result<(), &'static str> {
+    let parsed = reqwest::Url::parse(&url).map_err(|_| "Ungültiger ImpactO-Link.")?;
+    let id = parsed.fragment().and_then(|s| s.strip_prefix("measure=")).unwrap_or("");
+    if parsed.scheme() != "https" || parsed.path() != "/" || parsed.query().is_some()
+        || !parsed.username().is_empty() || parsed.password().is_some()
+        || id.len() != 36 || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return Err("Ungültiger ImpactO-Link.");
+    }
+    open::that_detached(parsed.as_str()).map_err(|_| "Browser konnte nicht geöffnet werden.")
+}
+
+#[tauri::command]
 pub fn open_canva(url: String) -> Result<(), &'static str> {
     let parsed = reqwest::Url::parse(&url).map_err(|_| "Ungültiger Canva-Link.")?;
     let standard = parsed.scheme() == "https"

@@ -201,6 +201,8 @@ function listItemPanel({ b, col, c }) {
     b.name,
     `${field('Aufgabe', input('title', c.title, 'required pattern=".*\\S.*" autofocus maxlength="240"'))}
     <div>
+    ${field('Start', input('start', c.start, 'type="date" min="0001-01-01" max="9999-12-31"'))}
+    <label class="choice"><input type="checkbox" name="milestone" ${c.milestone?'checked':''}>Meilenstein</label>
     ${field('Fällig am', input('due', c.due, 'type="date" min="0001-01-01" max="9999-12-31"'))}</div>
     <div class="field"><span>Zuständig</span><div class="choices">${people}</div></div>
     ${dependencyPicker()}
@@ -215,6 +217,7 @@ function listItemPanel({ b, col, c }) {
         isSimple(target) ? k.done === fd.has('done') : k.id === fd.get('col'),
       );
       if (!canSaveDependencies(form, fd, projectFor(b), c, col, dest)) return;
+      if (!readSchedule(draft,fd)) return;
       saveCanvaFeedback(form, draft);
       commit(
         target !== b ? 'Aufgabe verschoben · ' + target.name : 'Aufgabe gespeichert',
@@ -223,7 +226,7 @@ function listItemPanel({ b, col, c }) {
           c.who = fd.getAll('who');
           saveDescription(c, fd);
           if (draft.canva) c.canva = draft.canva;
-          c.due = fd.get('due') || null;
+          Object.assign(c,{due:draft.due,start:draft.start,milestone:draft.milestone});
           readDependencies(fd, c);
           if (dest && col !== dest) moveCard(b, c, col, dest);
           if (target === b) runButton(form, b, c);

@@ -15,6 +15,7 @@ use tokio_postgres::NoTls;
 use tower_http::{cors::CorsLayer, services::ServeDir, set_header::SetResponseHeaderLayer};
 use uuid::Uuid;
 mod auth;
+mod impacto;
 mod canva;
 mod credentials;
 mod mail;
@@ -204,6 +205,8 @@ async fn main() {
     };
     let router=Router::new()
         .route("/health",get(health))
+        .route("/api/impacto/code",post(impacto::code).layer(DefaultBodyLimit::max(1024)))
+        .route("/api/impacto/bridge",post(impacto::bridge).layer(DefaultBodyLimit::max(32768)))
         .route("/api/canva",post(canva::handle).layer(DefaultBodyLimit::max(16*1024)))
         .route("/api/canva/callback",get(canva::callback))
         .route("/api/mail",get(mail::status).post(mail::account).layer(DefaultBodyLimit::max(4096)))

@@ -69,6 +69,7 @@ fn main() {
             desktop::test_provider_network,
             desktop::test_provider_access,
             desktop::open_canva,
+            desktop::open_impacto,
             desktop::canva_preview,
             desktop::provider,
             desktop::ai_model,

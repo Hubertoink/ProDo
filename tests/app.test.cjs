@@ -28,6 +28,46 @@ async function screenshot(p, name) {
   await p.waitForTimeout(300);
   await p.screenshot({ path: 'target/' + name + '.png' });
 }
+test('Zeitplan verschiebt echte Termine, respektiert Esc und zeigt das Projekt', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.goto(local);
+  const tabPlan = p.getByRole('button', { name: 'Zeitplan', exact: true });
+  await tabPlan.click();
+  const bar = p.locator('.plan-bar').first();
+  await bar.waitFor();
+  const initial = await p.locator('.plan-row').count();
+  await p.getByRole('button',{name:'Tag',exact:true}).click();
+  const id = await p.locator('.plan-row:has(.plan-bar) .plan-task').first().getAttribute('data-id');
+  const date = () => p.evaluate(id => allRows().find(x => x.c.id === id).c.due, id);
+  const prior = await date();
+  const box = await bar.boundingBox();
+  await p.mouse.move(box.x + box.width/2, box.y + 12);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width/2 + 54, box.y + 12);
+  await p.mouse.up();
+  assert.notEqual(await date(), prior);
+  await p.keyboard.press('Control+z');
+  assert.equal(await date(), prior);
+  await p.locator('.plan-tools select').selectOption('project');
+  assert.ok(await p.locator('.plan-row').count()>initial);
+  await p.getByRole('button', {name:'Monat',exact:true}).click();
+  assert.equal(await p.locator('.plan-axis span').count(),12);
+  await p.locator('[data-act=view][data-id=board]').click();
+  const task = p.locator('.task').first();
+  const pos = await task.boundingBox();
+  await p.mouse.move(pos.x+18,pos.y+18);
+  await p.mouse.down();
+  await p.mouse.move(pos.x+pos.width+48,pos.y+18,{steps:6});
+  assert.equal(await p.locator('.task.dragging').count(),1);
+  assert.ok((await p.locator('.slot').boundingBox()).height>40);
+  await p.keyboard.press('Escape');
+  await p.mouse.up();
+  assert.equal(await p.locator('.slot,.dragging').count(),0);
+  assert.equal(await p.locator('.impact-chip').count(),0);
+  assert.deepEqual(errors,[]);
+});
 test('Spalten einzeln sortieren, rückgängig machen und die Reihenfolge speichern', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());

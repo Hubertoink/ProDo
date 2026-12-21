@@ -98,6 +98,11 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
             &[&a.scope, &a.team, &a.readonly],
         )
         .await?;
+    let mut me=json!({"id":a.id,"role":a.role,"scope":a.scope,"team":a.team,"teamName":a.team_name});
+    if !a.readonly && a.role!="guest" && impacto::enabled() {
+        me["impactEnabled"]=json!(true);
+        me["impact"]=impacto::links(&tx,&a).await?;
+    }
     tx.commit().await?;
     let mut items = Vec::new();
     for row in entries {
@@ -122,7 +127,7 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
         items.push(json!({"id":row.get::<_,String>(0),"project":row.get::<_,String>(1),"parent":row.get::<_,String>(2),"kind":kind,"pos":row.get::<_,i64>(4),"body":body,"rev":row.get::<_,i64>(6)}));
     }
     Ok(Json(
-        json!({"tick":tick,"me":{"id":a.id,"role":a.role,"scope":a.scope,"team":a.team,"teamName":a.team_name},"people":people,"items":items}),
+        json!({"tick":tick,"me":me,"people":people,"items":items}),
     ))
 }
 fn directory(app: &App, team: &str) -> PathBuf {
@@ -336,6 +341,11 @@ pub(super) fn shape(kind: &str, v: &Value) -> bool {
                 && canva::valid_links(v.get("canva"))
                 && date(&v["completed"])
                 && (v["due"].is_null() || date(&v["due"]))
+                && (v["start"].is_null() || (date(&v["start"])
+                    && !v["start"].as_str().unwrap_or_default().is_empty()
+                    && v["start"].as_str() <= v["due"].as_str()))
+                && v.get("milestone").is_none_or(|m| m.is_boolean() && (m==false ||
+                    (v["start"].is_null() && v["due"].as_str().is_some_and(|s| !s.is_empty()))))
                 && v["items"].as_array().is_some_and(|a| {
                     a.iter()
                         .all(|i| valid_str(&i["text"], 1000) && i["done"].is_boolean())

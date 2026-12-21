@@ -305,7 +305,11 @@ function compilePlan(actions, scope) {
         if (['description', 'result'].includes(a.field)) c[a.field] = v;
         if (a.field === 'description') delete c.descriptionStyle;
         if (a.field === 'label') c.label = label(v, find(a.card, 'card').b);
-        if (a.field === 'due') c.due = date(v);
+        if (a.field === 'due') {
+          c.due = date(v);
+          if (!c.due) {c.start=null; c.milestone=false;}
+          else if(c.start>c.due) throw Error('Fälligkeit vor dem Start');
+        }
         if (['assign', 'unassign'].includes(a.field)) {
           member(v);
           detail = person(v).name;

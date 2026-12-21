@@ -195,6 +195,13 @@ function demo() {
     ),
   );
   done.cards.forEach((c) => (c.completed = c.due));
+  done.cards[1].milestone=true;
+  done.cards[0].start=day(-4);
+  active.cards[0].start=day(-3);
+  active.cards[1].start=day(-1);
+  active.cards[2].start=day(1);
+  review.cards[1].start=day(-1);
+  todo.cards[1].start=day(1);
   brand.columns[0].cards.push(
     card(
       'Wortmarke verfeinern',

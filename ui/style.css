@@ -870,15 +870,18 @@ h2 {
   font-weight: 510;
   gap: 7px;
 }
-.dragging {
-  opacity: 0.32;
+.board .task {touch-action: pan-y;}
+.task.dragging {
+  position:fixed; z-index:999; pointer-events:none; margin:0;
+  box-shadow:0 12px 30px #32215830,0 3px 7px #32215814;
+  transform:scale(1.025) rotate(-1deg); transition:none;
 }
-.slot {
-  height: 5px;
-  background: #8c6bec;
-  border-radius: 8px;
-  pointer-events: none;
+.board .task.drag-source {display:none}
+.board .slot {
+  border-radius:12px; background:#7952d712;
+  border:1.5px dashed #8766de80; pointer-events:none;
 }
+@media (prefers-reduced-motion:reduce){.task.dragging{transform:none}}
 .sheet {
   max-width: 1180px;
   background: #ffffffb8;

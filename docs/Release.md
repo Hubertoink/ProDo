@@ -4,10 +4,9 @@
 
 ## Änderungen
 
-- Team-Admins können im Browser unter „Einstellungen → OpenAI & Bildersuche“ je einen Schlüssel für OpenAI und Pexafy verschlüsselt für das Team speichern. Mitglieder brauchen keinen eigenen Schlüssel. Gäste bleiben ausgeschlossen. Die Desktop-App nutzt den Teamzugang, wenn kein eigener Schlüssel eingerichtet ist. Bisherige Sitzungsschlüssel müssen einmal für das Team eingetragen werden.
-- Über die drei Punkte neben einem Board in der Seitenleiste oder oben im geöffneten Board kannst du einzelne Kanban-Boards und To-do-Listen archivieren. Das Projekt bleibt aktiv.
-- Im Archiv findest du das Board über seinen Namen oder den Projektnamen. „Wiederherstellen“ öffnet es wieder im ursprünglichen Projekt. Karten, Spalten, Anhänge und Abhängigkeiten bleiben erhalten.
-- Archivierte Boards pausieren ihre Workflows. Sie erscheinen nicht mehr in der Aufgabensuche, in „Meine Aufgaben“ oder als Ziel beim Verschieben von Karten. Änderungen werden im Team synchronisiert.
+- Ziehe Karten direkt an ihre neue Position. Die Zielspalte schafft Platz und Esc bricht den Vorgang ab.
+- Die neue Ansicht **Zeitplan** zeigt die Karten eines Boards oder Projekts nach Tag, Woche und Monat. Verschiebe Zeiträume, ziehe ihre Enden oder markiere einen Termin als Meilenstein.
+- Auf eingerichteten Teamservern lässt sich ein Konto mit ImpactO koppeln. Verknüpfte Boards zeigen die Maßnahme und ihre Frist. Die Einrichtung ist in der README beschrieben.
 
 ## Update von 1.5, 1.6 oder 1.7.0
 

@@ -1,5 +1,6 @@
 // Lucide 0.303.0 · ISC/MIT, see assets/lucide-LICENSE
 const icons = {
+  "Gantt": "<path d='M3 3v18h18M7 6h7M10 11h10M7 16h5'/>",
   "Search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>",
   "PanelLeft": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>",
   "PanelLeftClose": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/><path d=\"m16 15-3-3 3-3\"/>",

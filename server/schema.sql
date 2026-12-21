@@ -60,6 +60,22 @@ CREATE TABLE IF NOT EXISTS mail_tokens (
     PRIMARY KEY (owner,purpose)
 );
 
+-- Pairing secrets are short-lived and stored only as digests.
+CREATE TABLE IF NOT EXISTS impact_codes (
+  account text PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  digest text UNIQUE NOT NULL, expires timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS impact_accounts (
+  account text PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  tenant text NOT NULL, person text NOT NULL, UNIQUE(tenant,person)
+);
+CREATE TABLE IF NOT EXISTS impact_boards (
+  board text PRIMARY KEY REFERENCES objects(id) ON DELETE CASCADE,
+  team text NOT NULL REFERENCES teams(id),
+  tenant text NOT NULL, item text NOT NULL, details jsonb NOT NULL,
+  UNIQUE(team,tenant,item)
+);
+
 CREATE TABLE IF NOT EXISTS team_provider_keys (
     team text NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
     service text NOT NULL CHECK (service IN ('openai','pexafy')),
