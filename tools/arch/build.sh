@@ -31,7 +31,9 @@ runuser -u builder -- bash -ec '
   weston -B headless --socket=wayland-test --idle-time=0 >/tmp/weston.log 2>&1 &
   sleep 2
   cargo build --locked --release --features smoke --bin prodo
-  timeout 45s dbus-run-session -- target/release/prodo
+  status=0
+  timeout 45s dbus-run-session -- target/release/prodo || status=$?
   cat target/native-check.log
+  exit "$status"
 '
 cp tools/arch/*.pkg.tar.zst /out/

@@ -84,6 +84,7 @@
     (await wait('[data-id=calendar]')).click();
     await wait('.month-grid button');
     (await wait('[data-act=board-add]')).click();
+    if (document.querySelectorAll('dialog .template-preview').length !== 6) throw Error('Boardvorlagen');
     (await wait('dialog [name=label]')).value = 'Windows-Aufgaben';
     (await wait('dialog [name=layout][value=todo]')).click();
     (await wait('dialog [type=submit]')).click();
@@ -107,10 +108,18 @@
     (await wait('.simple-title')).click();
     (await wait('dialog [data-act=card-run]')).click();
     await wait('.simple-who.assigned');
-    (await wait('[data-act=overview]')).click();
-    await wait('.metrics');
+    (await wait('[data-act=profile]')).click();
+    (await wait('dialog[open] [data-act=team]')).click();
+    await wait('dialog[open][aria-label="Team"]');
+    (await wait('.panel-top [data-act=close]')).click();
+    (await wait('[data-act=project-menu]')).click();
+    (await wait('#menu [title="Projekt archivieren"]')).click();
+    (await wait('dialog[open] [type=submit]')).click();
+    (await wait('#sidebar [data-act=archive]')).click();
+    (await wait('[data-act=restore-project]')).click();
+    if (document.querySelectorAll('.project').length !== 2) throw Error('Projekt wiederherstellen');
     await send(
-      'OK · Native WebView2, Spaltensortierung, Canva-Miniatur, Label, formatierte Beschreibung, Kartenschutz, Abhängigkeit, SQLite-IPC, Kalender, To-do-Liste, Workflow, Übersicht',
+      'OK · Native WebView2, Spaltensortierung, Canva-Miniatur, Label, formatierte Beschreibung, Kartenschutz, Abhängigkeit, SQLite-IPC, Kalender, To-do-Liste, Workflow, Boardvorlagen, Team, Projektarchiv',
     );
   } catch (e) {
     await send(String(e));
