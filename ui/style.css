@@ -209,6 +209,7 @@ kbd {
   font-weight: 600;
   color: #898997;
 }
+.board-row,
 .proj-head {
   display: flex;
   align-items: center;
@@ -224,11 +225,13 @@ kbd {
 .proj-head .nav svg:first-child {
   transition: transform 240ms var(--ease);
 }
+.board-row .icon,
 .proj-head .icon {
   opacity: 0;
   position: absolute;
   right: 2px;
 }
+.board-row:is(:hover, :focus-within) .icon,
 .proj-head:hover .icon,
 .proj-head:focus-within .icon {
   opacity: 1;
@@ -259,6 +262,13 @@ kbd {
   gap: 10px;
   font-size: 13.5px;
   margin: 2px 0;
+}
+@media (hover: none) {
+  .board-row .icon { opacity: 1; }
+}
+.board-row:has(.icon) .board-link { padding-right: 35px; }
+@media (min-width: 931px) {
+  .compact .board-row:has(.icon) .board-link { padding-right: 11px; }
 }
 .board-link.current {
   background: #eeeafb;
@@ -953,6 +963,7 @@ h2 {
       .nav span,
       .nav small,
       .heading,
+      .board-row .icon,
       .proj-head,
       .add-board,
       .profile div,
@@ -1043,6 +1054,7 @@ h2 {
   .mobile {
     display: flex;
   }
+  .board-row .icon,
   .proj-head .icon {
     opacity: 1;
   }

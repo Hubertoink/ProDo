@@ -24,7 +24,7 @@ Beim Senden erscheint dein Text sofort im Gespräch. Du kannst schon die nächst
 
 ## Kontext und Datenschutz
 
-ProDo sendet beim Absenden den Auftrag, bis zu zwölf abgeschlossene Nachrichten aus diesem Gespräch, den aktuellen Entwurf und die ausgewählten Boarddaten an OpenAI. Dazu gehören die Namen und IDs aktiver Teammitglieder, Projekt- und Boardnamen, Spalten, Regeln, aktive Karten mit Beschreibungen, Ergebnissen, Labels, Checklisten, Zuständigkeiten, Abhängigkeiten und Terminen. Bilder, Anhänge, Kommentare, archivierte Projekte und archivierte Karten bleiben ausgeschlossen. Bei vertraulichen Inhalten prüfe die Freigabe vorab.
+ProDo sendet beim Absenden den Auftrag, bis zu zwölf abgeschlossene Nachrichten aus diesem Gespräch, den aktuellen Entwurf und die ausgewählten Boarddaten an OpenAI. Dazu gehören die Namen und IDs aktiver Teammitglieder, Projekt- und Boardnamen, Spalten, Regeln, aktive Karten mit Beschreibungen, Ergebnissen, Labels, Checklisten, Zuständigkeiten, Abhängigkeiten und Terminen. Bilder, Anhänge, Kommentare sowie archivierte Projekte, Boards und Karten bleiben ausgeschlossen. Bei vertraulichen Inhalten prüfe die Freigabe vorab.
 
 Chats, ungesendete Texte und Entwürfe samt Schrittauswahl liegen im lokalen Speicher des Browsers oder der Windows-App, getrennt nach Arbeitsbereich und Benutzer. Sie werden nicht mit dem Team synchronisiert. Die Windows-App und der Browser haben getrennte Verläufe. Browserdaten löschen entfernt auch die Chats. Beim Abmelden mit Entfernen der Teamkopie und beim Wechsel der Rolle oder Projektfreigabe wird der lokale Teamverlauf entfernt.
 

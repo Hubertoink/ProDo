@@ -32,6 +32,7 @@ test('PostgreSQL, Rollen, Revisionen, Dateien und Zugriffssperren', { skip: !url
   const col = data.items.find((x) => x.kind === 'column' && x.project === project);
   const board = data.items.find((x) => x.id === col.parent);
   await api('sync', token, [{ ...board, body: { ...board.body, layout: 'unknown' } }], 400);
+  await api('sync', token, [{ ...board, body: { ...board.body, archived: 'yes' } }], 400);
   const listId = crypto.randomUUID();
   await api(
     'sync',
@@ -78,19 +79,21 @@ test('PostgreSQL, Rollen, Revisionen, Dateien und Zugriffssperren', { skip: !url
   await api('project/delete', token, { id: added, tick });
   assert(!(await api('sync', token)).items.some((item) => item.project === added));
   const initial = await api('openai-key', token);
-  assert.deepEqual(initial, { configured: false, personal: false, model: 'gpt-6.3-astra' });
+  const storage = { canStore: !!process.env.PRODO_PROVIDER_KEY, saved: false };
+  assert.deepEqual(initial, { ...storage, configured: false, personal: false, model: 'gpt-6.3-astra' });
   await api('openai-key', guest.token, { key: 'example' }, 403);
   await api('openai-key', member.token, { key: 'invalid key' }, 400);
   const own = await api('openai-key', token, { key: 'sk-test-only' });
-  assert.deepEqual(own, { configured: true, personal: true, model: 'gpt-6.3-astra' });
+  assert.deepEqual(own, { ...storage, configured: true, personal: true, model: 'gpt-6.3-astra' });
   assert.deepEqual(await api('openai-key', member.token), initial);
   const other = await api('login', null, credentials);
   assert.deepEqual(await api('openai-key', other.token), initial);
-  const photos = { configured: false, personal: false, pexels: false };
+  const photos = { ...storage, configured: false, personal: false, pexels: false };
   assert.deepEqual(await api('pexafy-key', token), photos);
   await api('pexafy-key', guest.token, { key: 'denied' }, 403);
   await api('pexafy-key', member.token, { key: 'invalid key' }, 400);
   assert.deepEqual(await api('pexafy-key', token, { key: 'photo-test-only' }), {
+    ...storage,
     configured: true,
     personal: true,
     pexels: false,
@@ -102,6 +105,35 @@ test('PostgreSQL, Rollen, Revisionen, Dateien und Zugriffssperren', { skip: !url
   await api('provider', token, { service: 'pexafy', input: { query: 'Meer' } }, 503);
   await api('logout', other.token, {});
   assert.deepEqual(await api('openai-key', token, { key: '' }), initial);
+  if (storage.canStore) {
+    const login = await api('login', null, credentials);
+    const services = [['openai-key', initial], ['pexafy-key', photos]];
+    for (const [path, empty] of services) {
+      const result = await api(path, login.token, { key: 'test-' + path, persist: true });
+      assert.deepEqual(result, { ...empty, saved: true, personal: false, configured: true });
+      assert.deepEqual(await api(path, member.token), result);
+      for (const key of ['', 'replacement']) {
+        await api(path, member.token, { key, persist: true }, 403);
+      }
+      // Invalid input stops before network I/O, after resolving the shared credential.
+      const invalid = { service: path.split('-')[0], input: {} };
+      await api('provider', guest.token, invalid, 403);
+      await api('provider', member.token, invalid, 502);
+      await api(path, guest.token, { key: 'denied', persist: true }, 403);
+    }
+    await api('logout', login.token, {});
+    const again = await api('login', null, credentials);
+    assert(!JSON.stringify(await api('sync', again.token)).includes('test-openai-key'));
+    for (const [path, empty] of services) {
+      assert.equal((await api(path, again.token)).saved, true);
+      await api(path, token, { key: 'replacement', persist: true });
+      await api(path, again.token, { key: '', persist: true });
+      assert.deepEqual(await api(path, token), empty);
+    }
+    await api('logout', again.token, {});
+  } else {
+    await api('openai-key', token, { key: 'test', persist: true }, 503);
+  }
   const row = {
     project,
     id: crypto.randomUUID(),
@@ -227,11 +259,30 @@ test(
         comments: [],
       }),
     ]);
+    const paused = crypto.randomUUID(), pausedCol = crypto.randomUUID();
+    await api('sync', user.token, [
+      entry(paused, project, 'board', {
+        name: 'Archivierter Zeitplan', theme: 0, archived: true,
+        rules: [{
+          id: crypto.randomUUID(), trigger: 'schedule', name: 'Pause', enabled: true,
+          next: date + 'T00:00', interval: 7,
+          actions: [{ kind: 'create', dest: pausedCol, value: 'Darf nicht laufen' }],
+        }],
+      }),
+      entry(pausedCol, paused, 'column', { color: 0, name: 'Offen', done: false }),
+    ]);
+    const read = await api('mcp', user.token, {});
+    const snapshot = await api('sync', read.token);
+    assert(snapshot.items.some((x) => x.id === id));
+    assert(!snapshot.items.some((x) => x.id === paused || x.id === pausedCol));
+    await api('mcp', user.token, { revoke: true });
     await api('logout', user.token, {});
     await new Promise((resolve) => setTimeout(resolve, 24000));
     const next = await api('login', null, { login: 'owner', password });
     const data = await api('sync', next.token);
     const board = data.items.find((x) => x.id === id);
+    assert.equal(data.items.find((x) => x.id === paused).body.archived, true);
+    assert(!data.items.some((x) => x.parent === pausedCol));
     const cards = data.items.filter((x) => x.parent === col);
     assert.equal(cards.length, 2);
     assert.equal(cards.find((x) => x.id === task).body.label, 'Feedback');
@@ -272,6 +323,16 @@ test(
     assert.equal(other.me.role, 'admin');
     assert.equal(other.me.teamName, name);
     assert.equal(other.people.length, 1);
+    if (process.env.PRODO_PROVIDER_KEY) {
+      for (const path of ['openai-key', 'pexafy-key']) {
+        await api(path, own, { key: 'other-team-only', persist: true });
+        assert.equal((await api(path, own)).configured, true);
+        assert.equal((await api(path, first)).configured, false);
+        await api(path, first, { key: '', persist: true });
+        assert.equal((await api(path, own)).saved, true);
+        await api(path, own, { key: '', persist: true });
+      }
+    }
     assert.equal(other.items.length, 6);
     assert.equal(initial.tick, (await api('sync', first)).tick);
     const old = initial.items.find((i) => i.kind === 'board');

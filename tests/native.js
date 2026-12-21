@@ -108,6 +108,12 @@
     (await wait('.simple-title')).click();
     (await wait('dialog [data-act=card-run]')).click();
     await wait('.simple-who.assigned');
+    (await wait('[data-act=board-menu]')).click();
+    (await wait('#menu [title="Board archivieren"]')).click();
+    (await wait('dialog[open] [type=submit]')).click();
+    (await wait('#sidebar [data-act=archive]')).click();
+    (await wait('[data-act=restore-board]')).click();
+    await wait('.simple-who.assigned');
     (await wait('[data-act=profile]')).click();
     (await wait('dialog[open] [data-act=team]')).click();
     await wait('dialog[open][aria-label="Team"]');
@@ -119,7 +125,7 @@
     (await wait('[data-act=restore-project]')).click();
     if (document.querySelectorAll('.project').length !== 2) throw Error('Projekt wiederherstellen');
     await send(
-      'OK · Native WebView2, Spaltensortierung, Canva-Miniatur, Label, formatierte Beschreibung, Kartenschutz, Abhängigkeit, SQLite-IPC, Kalender, To-do-Liste, Workflow, Boardvorlagen, Team, Projektarchiv',
+      'OK · Native WebView2, Spaltensortierung, Canva-Miniatur, Label, formatierte Beschreibung, Kartenschutz, Abhängigkeit, SQLite-IPC, Kalender, To-do-Liste, Workflow, Boardvorlagen, Boardarchiv, Team, Projektarchiv',
     );
   } catch (e) {
     await send(String(e));

@@ -59,3 +59,10 @@ CREATE TABLE IF NOT EXISTS mail_tokens (
     digest text UNIQUE NOT NULL, email text NOT NULL, expires timestamptz NOT NULL,
     PRIMARY KEY (owner,purpose)
 );
+
+CREATE TABLE IF NOT EXISTS team_provider_keys (
+    team text NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+    service text NOT NULL CHECK (service IN ('openai','pexafy')),
+    credentials bytea NOT NULL,
+    PRIMARY KEY (team,service)
+);

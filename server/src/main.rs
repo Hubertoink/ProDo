@@ -16,6 +16,7 @@ use tower_http::{cors::CorsLayer, services::ServeDir, set_header::SetResponseHea
 use uuid::Uuid;
 mod auth;
 mod canva;
+mod credentials;
 mod mail;
 mod openai_keys;
 mod operator;
@@ -30,6 +31,7 @@ struct App {
     hash_slots: Arc<Semaphore>,
     api_slots: Arc<Semaphore>,
     keys: openai_keys::SessionKeys,
+    provider_cipher: Option<Arc<credentials::Cipher>>,
     canva: Option<Arc<canva::Canva>>,
     mail: Option<Arc<mail::Mailer>>,
 }
@@ -110,10 +112,7 @@ async fn external(
         .try_acquire_owned()
         .map_err(|_| BUSY)?;
     let service = request["service"].as_str().ok_or(BAD)?;
-    let key = app
-        .keys
-        .personal(&headers, service)?
-        .unwrap_or(openai_keys::configured(service, &actor.team)?);
+    let key = openai_keys::resolve(&app, &actor, &headers, service).await?;
     if key.is_empty() {
         return Err(ErrMsg(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -166,6 +165,7 @@ async fn main() {
         hash_slots: Arc::new(Semaphore::new(3)),
         api_slots: Arc::new(Semaphore::new(3)),
         keys: openai_keys::SessionKeys::new(),
+        provider_cipher: credentials::Cipher::from_env("PRODO_PROVIDER_KEY").map(Arc::new),
         canva: canva::configured().map(Arc::new),
         mail: mail::Mailer::configured(),
     };

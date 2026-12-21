@@ -34,6 +34,9 @@ jobs:
           npx playwright-core install --with-deps chromium
       - name: Einmalige Testzugänge erzeugen
         run: |
+          key=$(openssl rand -base64 32)
+          echo "::add-mask::$key"
+          echo "PRODO_PROVIDER_KEY=$key" >> "$GITHUB_ENV"
           for name in POSTGRES_PASSWORD PRODO_SETUP_TOKEN PRODO_OPERATOR_TOKEN PRODO_TEST_PASSWORD; do
             value=$(openssl rand -hex 32)
             echo "::add-mask::$value"

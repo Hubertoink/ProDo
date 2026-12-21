@@ -98,8 +98,8 @@
   .archive-filters select { min-width: min(100%, 150px); flex-grow: 1; }
 }
 #menu .project-archive-option { border-top: 1px solid var(--line); margin-top: 4px; }
-.archived-project { padding: 18px; overflow-wrap: anywhere; }
-.archived-project .archive-body { flex: 1; }
+.archived-project, .archived-board { padding: 18px; overflow-wrap: anywhere; }
+:is(.archived-project, .archived-board) .archive-body { flex: 1; }
 .archived-project .archive-title svg { color: var(--accent); }
 .delete-project .primary { background: #b33149; }
 .delete-project .primary:hover { background: #9c2339; }

@@ -239,13 +239,13 @@ function moveCardPanel({ b, col, c }) {
   const form = panel(
     'Karte verschieben',
     `<div class="inset"><h3>${esc(c.title)}</h3><p>${esc(project.name)} · ${esc(b.name)} · ${esc(col.name)}</p></div>
-     ${field('Zielboard', select('boardId', project.boards.map((x) => [x.id, x.name]), b.id))}
+     ${field('Zielboard', select('boardId', activeBoards(project).map((x) => [x.id, x.name]), b.id))}
      ${field('Zielspalte', select('col', []))}
      ${field('Position', select('position', [['bottom', 'Ganz unten'], ['top', 'Ganz oben']]))}
      <label class="tick" hidden><input type="checkbox" name="follow">Zielboard öffnen</label>`,
     'Verschieben',
     (fd) => {
-      const target = project.boards.find((x) => x.id === fd.get('boardId'));
+      const target = activeBoards(project).find((x) => x.id === fd.get('boardId'));
       const dest = target?.columns.find((k) => k.id === fd.get('col'));
       if (!dest || !projectFor(b) || !col.cards.includes(c)) {
         feedback(form, 'Karte oder Ziel hat sich geändert. Bitte neu öffnen.');
@@ -596,7 +596,7 @@ function settingsPanel() {
     ${btn('team', 'Users', 'Team verwalten', 'option')}
     </div>
     <div>${board && !guest() ? btn('template', 'Layers', 'Board aus Vorlage', 'option') : ''}${btn('canva-settings', 'Palette', 'Canva', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
-    <div class="inset"><h3>ProDo 1.7.0</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
+    <div class="inset"><h3>ProDo 1.7.1</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
     ${invoke ? btn('update', 'RefreshCw', 'Nach Updates suchen', 'option') : ''}
     <div class="line"><span class="row-title">Neue Karte</span><kbd>N</kbd></div>
     <div class="line"><span class="row-title">Suche</span><kbd>Strg K</kbd></div>

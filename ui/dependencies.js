@@ -34,7 +34,7 @@ function bindDependencies(form, b, c) {
           const ok = entry && Flow.satisfied(rule, cardLocation(entry));
           const title = entry?.c.title || 'Aufgabe fehlt';
           const location = entry
-            ? entry.b.name + ' · ' + entry.col.name + (entry.c.archived ? ' · Archiv' : '')
+            ? entry.b.name + ' · ' + entry.col.name + (entry.b.archived || entry.c.archived ? ' · Archiv' : '')
             : '';
           return `<div class="linked-task" data-link="${esc(id)}">
           ${input('depends', id, 'type="hidden"')}
@@ -63,7 +63,7 @@ function bindDependencies(form, b, c) {
       $('.add-dependency', box).focus({ preventScroll: true });
       return;
     }
-    const current = project.boards.find((x) => x.id === form.elements.namedItem('boardId')?.value) || b;
+    const current = activeBoards(project).find((x) => x.id === form.elements.namedItem('boardId')?.value) || b;
     chooseDependency({
       form,
       project,
@@ -101,6 +101,7 @@ function chooseDependency({ form, project, current, source, links, index, editin
     title: dialog.getAttribute('aria-label'),
     scroll: $('.panel-body', form).scrollTop,
   };
+  const available = activeBoards(project);
   const invalid = invalidPrerequisites(source, index);
   const name = form.elements.namedItem('title').value.trim() || 'Neue Karte';
   const stage = document.createElement('div');
@@ -134,7 +135,7 @@ function chooseDependency({ form, project, current, source, links, index, editin
   observer.observe(area);
   enableBoardPan(area, controls.signal);
   let picked = index.get(editing),
-    active = picked?.b || current;
+    active = picked && !picked.b.archived ? picked.b : current;
   function finish(confirmed) {
     endPan();
     controls.abort();
@@ -168,10 +169,10 @@ function chooseDependency({ form, project, current, source, links, index, editin
     const query = search.value.toLocaleLowerCase('de').trim();
     const matches = (c) =>
       (!c.archived || c.id === editing) && c.title.toLocaleLowerCase('de').includes(query);
-    const counts = project.boards.map((b) => rows(b).filter((x) => matches(x.c)).length);
-    if (query && !counts[project.boards.indexOf(active)] && counts.some(Boolean))
-      active = project.boards[counts.findIndex(Boolean)];
-    boards.innerHTML = project.boards
+    const counts = available.map((b) => rows(b).filter((x) => matches(x.c)).length);
+    if (query && !counts[available.indexOf(active)] && counts.some(Boolean))
+      active = available[counts.findIndex(Boolean)];
+    boards.innerHTML = available
       .map(
         (b, i) =>
           `<button type="button" class="picker-board" data-board="${esc(b.id)}" aria-pressed="${active === b}" title="${esc(b.name)}" ${query && !counts[i] ? 'disabled' : ''}>${swatch(b.theme, b)}<span>${esc(b.name)}</span><small>${counts[i]}</small></button>`,
@@ -221,11 +222,13 @@ function chooseDependency({ form, project, current, source, links, index, editin
       const current = kind.value === existing?.kind ? existing.target : undefined;
       target.hidden = kind.value === 'done';
       target.setAttribute('aria-label', kind.value === 'board' ? 'Zielboard' : 'Zielspalte');
+      const targets = project.boards.filter((board) =>
+        !board.archived || board.id === current || board.columns.some((col) => col.id === current));
       target.innerHTML =
         kind.value === 'board'
-          ? project.boards.map((board) => option(board.id, board.name, current || b.id)).join('')
+          ? targets.map((board) => option(board.id, board.name, current || b.id)).join('')
           : kind.value === 'column'
-            ? project.boards
+            ? targets
                 .map(
                   (board) =>
                     `<optgroup label="${esc(board.name)}">${board.columns.map((k) => option(k.id, (board !== b ? board.name + ' · ' : '') + k.name, current || col.id)).join('')}</optgroup>`,
@@ -247,7 +250,7 @@ function chooseDependency({ form, project, current, source, links, index, editin
   boards.onclick = (e) => {
     const tab = e.target.closest('button');
     if (!tab || tab.disabled || tab.dataset.board === active.id) return;
-    active = project.boards.find((b) => b.id === tab.dataset.board);
+    active = available.find((b) => b.id === tab.dataset.board);
     picked = null;
     draw();
     showTray();
@@ -272,10 +275,10 @@ function chooseDependency({ form, project, current, source, links, index, editin
 // Move cards within their project while retaining their IDs and incoming links.
 function boardForCard(form, b) {
   const id = form.elements.namedItem('boardId')?.value;
-  return projectFor(b).boards.find((other) => other.id === id) || b;
+  return activeBoards(projectFor(b)).find((other) => other.id === id) || b;
 }
 function bindCardLocation(form, b, col, card) {
-  const boards = projectFor(b).boards;
+  const boards = activeBoards(projectFor(b));
   if (guest() || !card || boards.length < 2) return;
   const heading = $('.panel-top h2', form);
   const label = document.createElement('label');

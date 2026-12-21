@@ -5,7 +5,7 @@ function chatOwner() {
 function assistantScope(scope) {
   const p = projectFor(board);
   const projects = scope === 'workspace' && !team?.me.scope ? activeProjects() : [p];
-  return { projects, boards: scope === 'board' ? [board] : projects.flatMap((p) => p.boards) };
+  return { projects, boards: scope === 'board' ? [board] : projects.flatMap(activeBoards) };
 }
 function aiContext(scope) {
   const allowed = assistantScope(scope);
@@ -66,8 +66,8 @@ function aiContext(scope) {
     })),
   };
 }
-async function requestPlan(input, signal, progress) {
-  if (invoke) {
+async function requestPlan(input, signal, progress, viaTeam) {
+  if (invoke && !viaTeam) {
     if (!window.__TAURI__.core.Channel) return provider('openai', input);
     const id = uid(),
       updates = new window.__TAURI__.core.Channel();
@@ -451,7 +451,7 @@ async function aiPanel(initialPrompt = '', initialScope) {
     connect: (prompt) => configureAI(status, prompt),
     local: assistPanel,
     generate: (request, signal, progress) =>
-      requestPlan({ ...aiContext(request.scope), ...request }, signal, progress),
+      requestPlan({ ...aiContext(request.scope), ...request }, signal, progress, status.viaTeam),
     inspect: (actions, scope) => compilePlan(actions, scope).descriptions,
     accept: (actions, scope) => {
       if (!dialog.open || !form.isConnected || id !== board.id) throw Error('Das Board hat gewechselt.');

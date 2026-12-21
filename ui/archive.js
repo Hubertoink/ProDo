@@ -4,6 +4,35 @@ function archiveCard(c) {
   if (!c.archived) c.archivedAt = day();
   c.archived = true;
 }
+function archiveBoardPanel(b) {
+  if (guest() || b.archived) return;
+  const project = projectFor(b);
+  panel(
+    'Board archivieren?',
+    `<p>„${esc(b.name)}“ wird mit allen Karten${team ? ' für das ganze Team' : ''} archiviert.
+      Die Workflows pausieren. Du kannst das Board im Archiv wiederherstellen.</p>`,
+    'Archivieren',
+    () => commit('Board archiviert', () => {
+      b.archived = true;
+      if (board !== b) return;
+      board = activeBoards(project)[0] || allBoards()[0];
+      if (board) folded.delete(projectFor(board).id);
+      filter = {};
+      view = 'board';
+    }, false, false),
+  );
+}
+function restoreBoard(id) {
+  const b = activeProjects().flatMap((p) => p.boards).find((b) => b.id === id && b.archived);
+  if (!b || guest()) return;
+  change('Board wiederhergestellt', () => {
+    delete b.archived;
+    folded.delete(projectFor(b).id);
+    board = b;
+    filter = {};
+    view = 'board';
+  }, false, false);
+}
 function archivePanel(scope = '') {
   closeMenu();
   archiveState = { previous: view === 'archive' ? archiveState.previous : view, scope, query: '' };
@@ -11,7 +40,7 @@ function archivePanel(scope = '') {
 }
 function archiveHeader() {
   const header = $('header');
-  if (!allBoards().some((b) => b.id === archiveState.scope)) archiveState.scope = '';
+  if (!activeProjects().some((p) => p.boards.some((b) => b.id === archiveState.scope))) archiveState.scope = '';
   header.innerHTML = `<div class="toptitle">
     ${btn('collapse', 'Menu', 'Navigation öffnen', 'icon mobile', '', 22)}
     <h1>Archiv</h1><span class="archive-count" role="status"></span>
@@ -19,7 +48,7 @@ function archiveHeader() {
     </div><div class="archive-filters">
       <label>${icon('Search')}<input type="search" aria-label="Archiv durchsuchen" placeholder="Archiv durchsuchen" value="${esc(archiveState.query)}"></label>
       <select aria-label="Board im Archiv">${option('', 'Alle Boards', archiveState.scope)}
-      ${activeProjects().map((p) => `<optgroup label="${esc(p.name)}">${p.boards.map((b) => option(b.id, b.name, archiveState.scope)).join('')}</optgroup>`).join('')}</select>
+      ${activeProjects().map((p) => `<optgroup label="${esc(p.name)}">${p.boards.map((b) => option(b.id, b.name + (b.archived ? ' · Archiviert' : ''), archiveState.scope)).join('')}</optgroup>`).join('')}</select>
     </div>`;
   const update = () => {
     archiveState.query = $('input', header).value;
@@ -43,6 +72,10 @@ function renderArchive() {
   const term = archiveState.query.trim().toLocaleLowerCase();
   const projects = archiveState.scope ? [] : data.projects.filter((p) => p.archived &&
     [p.name, ...p.boards.map((b) => b.name)].some((s) => s.toLocaleLowerCase().includes(term)));
+  const boards = activeProjects().flatMap((p) => p.boards
+    .filter((b) => b.archived && (!archiveState.scope || archiveState.scope === b.id) &&
+      [p.name, b.name].some((s) => s.toLocaleLowerCase().includes(term)))
+    .map((b) => ({ p, b })));
   const matches = allRows().filter(({ b, col, c }) => {
     if (!c.archived || (archiveState.scope && b.id !== archiveState.scope)) return false;
     return !term || [c.title, c.description, c.result, c.label, projectFor(b).name, b.name, col.name,
@@ -50,8 +83,8 @@ function renderArchive() {
       ...c.comments.map((x) => x.text), ...(c.files || []).map((f) => f.name),
     ].some((v) => v?.toLocaleLowerCase().includes(term));
   }).sort((a, b) => String(b.c.archivedAt || '').localeCompare(a.c.archivedAt || ''));
-  $('.archive-count').textContent = String(matches.length + projects.length);
-  if (!matches.length && !projects.length) {
+  $('.archive-count').textContent = String(matches.length + projects.length + boards.length);
+  if (!matches.length && !projects.length && !boards.length) {
     canvas.innerHTML = `<div class="archive-empty">${icon('Archive', 30)}
       <h2>${term ? 'Keine passenden Einträge' : 'Das Archiv ist leer'}</h2></div>`;
     return;
@@ -65,7 +98,15 @@ function renderArchive() {
     ${canArchiveProject() ? btn('restore-project', 'ArchiveRestore', 'Wiederherstellen', 'plain', p.id) : ''}
     ${canDeleteProject() ? btn('delete-project', 'Trash2', 'Projekt löschen', 'icon danger', p.id) : ''}
   </article>`).join('');
-  canvas.innerHTML = `<div class="archive-list">${projectEntries}${matches.map((row) => {
+  const boardEntries = boards.map(({ p, b }) => `<article class="archive-row archived-board">
+    <div class="archive-body">
+      <small>${isSimple(b) ? 'To-do-Liste' : 'Board'} · ${esc(p.name)}</small>
+      <span class="archive-title">${swatch(b.theme, b)}<strong>${esc(b.name)}</strong></span>
+      <span class="archive-snippet">${b.columns.map((col) => esc(col.name)).join(' · ')}</span>
+    </div>
+    ${guest() ? '' : btn('restore-board', 'ArchiveRestore', 'Wiederherstellen', 'plain', b.id)}
+  </article>`).join('');
+  canvas.innerHTML = `<div class="archive-list">${projectEntries}${boardEntries}${matches.map((row) => {
     const c = row.c;
     const snippet = c.description || c.result || c.items[0]?.text || c.comments.at(-1)?.text;
     return `<article class="archive-row">

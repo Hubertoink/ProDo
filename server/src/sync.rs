@@ -83,9 +83,21 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
         }
         people.push(p);
     }
-    let entries=tx.query("SELECT id,project,parent,kind,pos,body,rev FROM objects WHERE team_id=$2 AND ($1::text IS NULL OR project=$1)
-        AND (NOT $3 OR NOT EXISTS (SELECT 1 FROM objects p WHERE p.id=objects.project AND p.body->>'archived'='true'))
-        ORDER BY pos,id",&[&a.scope,&a.team,&a.readonly]).await?;
+    // Sync needs the full tree for restoration. Read-only MCP sessions only
+    // receive active boards, including their columns and cards.
+    let entries = tx
+        .query(
+            "SELECT o.id,o.project,o.parent,o.kind,o.pos,o.body,o.rev FROM objects o
+             WHERE o.team_id=$2 AND ($1::text IS NULL OR o.project=$1)
+             AND (NOT $3 OR NOT EXISTS (
+               SELECT 1 FROM objects a WHERE a.team_id=o.team_id AND a.kind IN ('project','board')
+               AND a.body->>'archived'='true' AND a.id IN (o.project,o.id,o.parent,
+                 (SELECT c.parent FROM objects c WHERE c.id=o.parent AND o.kind='card'))
+             ))
+             ORDER BY o.pos,o.id",
+            &[&a.scope, &a.team, &a.readonly],
+        )
+        .await?;
     tx.commit().await?;
     let mut items = Vec::new();
     for row in entries {
@@ -307,6 +319,7 @@ pub(super) fn shape(kind: &str, v: &Value) -> bool {
         }
         "board" => {
             (v.get("layout").is_none() || matches!(v["layout"].as_str(), Some("kanban" | "todo")))
+                && v.get("archived").is_none_or(Value::is_boolean)
                 && v["theme"].as_u64().is_some_and(|x| x < 6)
                 && v["rules"]
                     .as_array()

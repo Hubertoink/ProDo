@@ -4,14 +4,16 @@
 
 ## Änderungen
 
-- Über die drei Punkte am Projekt kannst du es archivieren oder nach Eingabe des Projektnamens löschen. Im Archiv stellst du ein Projekt mit allen Boards und Karten wieder her. Während der Archivierung pausieren seine Workflows.
-- Im Team können Personen mit Schreibzugriff auf alle Projekte archivieren und wiederherstellen. Das Löschen ist Administratoren vorbehalten. Das letzte Projekt und Projekte mit gebundenen Konten oder offenen Einladungen sind geschützt.
-- Unter „Board erstellen“ siehst du sechs Vorlagen als Miniaturen. Wähle Kanban, To-do-Liste, leeres Board, Redaktionsplan, Veranstaltung oder Softwareprojekt direkt im Zielprojekt.
-- In der Seitenleiste ist mehr Platz für Projekte. „Team“ erreichst du über deinen Avatar. Die Übersicht entfällt, der Projektcheck steht direkt im Projektmenü.
+- Team-Admins können im Browser unter „Einstellungen → OpenAI & Bildersuche“ je einen Schlüssel für OpenAI und Pexafy verschlüsselt für das Team speichern. Mitglieder brauchen keinen eigenen Schlüssel. Gäste bleiben ausgeschlossen. Die Desktop-App nutzt den Teamzugang, wenn kein eigener Schlüssel eingerichtet ist. Bisherige Sitzungsschlüssel müssen einmal für das Team eingetragen werden.
+- Über die drei Punkte neben einem Board in der Seitenleiste oder oben im geöffneten Board kannst du einzelne Kanban-Boards und To-do-Listen archivieren. Das Projekt bleibt aktiv.
+- Im Archiv findest du das Board über seinen Namen oder den Projektnamen. „Wiederherstellen“ öffnet es wieder im ursprünglichen Projekt. Karten, Spalten, Anhänge und Abhängigkeiten bleiben erhalten.
+- Archivierte Boards pausieren ihre Workflows. Sie erscheinen nicht mehr in der Aufgabensuche, in „Meine Aufgaben“ oder als Ziel beim Verschieben von Karten. Änderungen werden im Team synchronisiert.
 
-## Update von 1.5 oder 1.6
+## Update von 1.5, 1.6 oder 1.7.0
 
-Aktualisiere den Teamserver und alle Desktop-Clients vor dem Archivieren. Ältere Clients zeigen archivierte Projekte weiterhin als aktiv an.
+Für dauerhafte Teamzugänge muss der Betreiber einmalig `PRODO_PROVIDER_KEY` für den App-Dienst einrichten. [Anleitung](https://github.com/Hubertoink/ProDo/blob/v{version}/docs/Betrieb.md#api-schlüssel-für-teams)
+
+Aktualisiere den Teamserver und alle Desktop-Clients vor dem Archivieren. Ältere Clients zeigen archivierte Boards weiterhin als aktiv an.
 
 Unter Windows und im AppImage öffne **Einstellungen → Nach Updates suchen**. Schließe vor der Installation den MCP-Adapter. Auf Omarchy und Arch Linux mit aktiviertem ProDo-Repository genügt `sudo pacman -Syu`.
 

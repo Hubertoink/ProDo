@@ -7,7 +7,8 @@ function cardLocation({ b, col }) {
 }
 function blockers(c, index) {
   if (!c.depends?.length) return [];
-  index ??= new Map(allRows().map((x) => [x.c.id, x]));
+  // Existing prerequisites keep their state even when their board is archived.
+  index ??= new Map(activeProjects().flatMap(projectRows).map((x) => [x.c.id, x]));
   return c.depends
     .map((id) => index.get(id))
     .filter((x) => x && !Flow.satisfied(c.dependencyConditions?.[x.c.id], cardLocation(x)));
@@ -91,9 +92,11 @@ function restoreProject(p) {
   change('Projekt wiederhergestellt', () => {
     delete p.archived;
     folded.delete(p.id);
-    board = p.boards[0];
+    const first = activeBoards(p)[0];
+    board = first || board;
     filter = {};
-    view = 'board';
+    view = first ? 'board' : 'archive';
+    if (!first) archiveState = { previous: 'board', scope: '', query: p.name };
   }, false, false);
 }
 function deleteProjectPanel(p) {
@@ -154,7 +157,7 @@ function saveProjectTemplate(p) {
       `<p class="hint">Boards, Aufgaben, Checklisten, Abhängigkeiten und Workflows werden im Projekt als Vorlage gespeichert. Termine, Anhänge, Kommentare und Ergebnisse entfallen. Workflows starten pausiert.</p>`,
     'Vorlage speichern',
     (fd) => {
-      const template = { name: fd.get('label').trim(), id: uid(), boards: structuredClone(p.boards) };
+      const template = { name: fd.get('label').trim(), id: uid(), boards: structuredClone(activeBoards(p)) };
       if (p.customLabels) template.customLabels = structuredClone(p.customLabels);
       for (const b of template.boards) {
         delete b.runLog;
@@ -204,7 +207,7 @@ function remapProject(p, importing = false) {
       if (c.dependencyConditions)
         c.dependencyConditions = Object.fromEntries(
           Object.entries(c.dependencyConditions)
-            .filter(([id]) => ids.has(id))
+            .filter(([id, rule]) => ids.has(id) && ids.has(rule.target))
             .map(([id, rule]) => [ids.get(id), { kind: rule.kind, target: ids.get(rule.target) }]),
         );
     }
@@ -257,7 +260,7 @@ function newProjectMenu() {
               'Projekt erstellt',
               () => {
                 data.projects.push(p);
-                board = p.boards[0];
+                board = activeBoards(p)[0] || allBoards()[0];
                 view = 'board';
                 filter = {};
               },

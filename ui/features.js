@@ -56,7 +56,7 @@ function templateChoice(key) {
   </label>`;
 }
 function templatePanel(target) {
-  if (!board || guest()) return;
+  if ((!board && !target) || guest()) return;
   const projectPicker = target ? '' : field('Projekt',
     select('project', activeProjects().map((p) => [p.id, p.name]), projectFor(board).id));
   panel(
@@ -80,19 +80,36 @@ function templatePanel(target) {
     'wide template-panel',
   );
 }
-async function provider(service, input) {
-  if (invoke) return invoke('provider', { service, input });
+async function provider(service, input, viaTeam = false) {
+  if (invoke && !viaTeam) return invoke('provider', { service, input });
   if (!team || !session) throw Error('Bitte die Desktop-App nutzen oder mit einem Teamserver verbinden.');
   return request('provider', { service, input });
 }
+async function desktopTeamKey(service) {
+  if (!team || !session || guest()) return;
+  const status = await request(service + '-key').catch(() => null);
+  if (status?.saved) return { ...status, viaTeam: true };
+}
+function teamKeyReadOnly(status) {
+  return status.viaTeam || (!invoke && (status.canStore || status.saved) && team?.me.role !== 'admin');
+}
+function teamKeyInfo(name, status) {
+  return status.configured
+    ? name + ' ist für dein Team eingerichtet. Die Team-Admins verwalten den Zugang im Browser.'
+    : 'Bitte einen Team-Admin, ' + name + ' für dein Team einzurichten.';
+}
 async function openAIStatus() {
   try {
-    if (invoke)
+    if (invoke) {
+      const configured = await invoke('has_key', { service: 'openai' });
+      const shared = !configured && await desktopTeamKey('openai');
       return {
         mode: 'desktop',
-        configured: await invoke('has_key', { service: 'openai' }),
+        configured,
         model: await invoke('ai_model').catch(() => undefined),
+        ...shared,
       };
+    }
     if (!team || !session) return { mode: 'local' };
     if (guest()) return { mode: 'guest' };
     const status = await request('openai-key');
@@ -100,8 +117,16 @@ async function openAIStatus() {
   } catch {}
   return { mode: 'unavailable' };
 }
+function providerStorageHint(status) {
+  if (invoke) return keyStorageHint;
+  const detail = status.canStore
+    ? `Der Server speichert den Schlüssel verschlüsselt für <b>${esc(team.me.teamName || "dein Team")}</b>. Alle Mitglieder außer Gästen können ihn nutzen und dabei Kosten verursachen. Nur Team-Admins können ihn ersetzen oder entfernen.`
+    : 'Dieser Server unterstützt nur vorübergehende Schlüssel. Sie gelten für diese Sitzung bis zu einer Stunde.';
+  return `Dein Schlüssel geht an <b>${esc(team.url)}</b>. ${detail}`;
+}
 function configureAI(status, prompt = '') {
   if (status.mode === 'local') return connectionPanel();
+  if (teamKeyReadOnly(status)) return notify(teamKeyInfo('OpenAI', status));
   const scope = $('.ai-controls select[aria-label="Kontext"]', dialog)?.value || 'board';
   const native = status.mode === 'desktop';
   const form = panel(
@@ -114,21 +139,21 @@ function configureAI(status, prompt = '') {
         'type="password" placeholder="sk-…" autofocus required maxlength="1024" autocomplete="off" spellcheck="false"',
       ),
     ) +
-      `<p class="hint">${native ? keyStorageHint : 'Dein Schlüssel geht an <b>' + esc(team.url) + '</b>. Nutze nur einen vertrauenswürdigen Teamserver. Er hält den Schlüssel für diese Sitzung bis zu einer Stunde im Arbeitsspeicher. Beim Abmelden wird er entfernt.'}</p>
-    <p class="hint">Erst wenn du eine Anfrage sendest, werden Boarddaten an OpenAI übertragen. Dabei können Kosten entstehen.</p>`,
-    native ? 'Speichern' : 'Für Sitzung verwenden',
+      `<p class="hint">${providerStorageHint(status)}</p>
+    <p class="hint">Erst beim Senden einer Anfrage werden Boarddaten an OpenAI übertragen.${status.canStore ? '' : ' Dabei können Kosten entstehen.'}</p>`,
+    native ? 'Speichern' : status.canStore ? 'Für Team speichern' : 'Für Sitzung verwenden',
     (fd, f) =>
       submitting(f, async () => {
         const key = fd.get('openai').trim();
         if (!/^[!-~]{1,1024}$/.test(key))
           throw Error('Bitte gib einen gültigen API-Key ohne Leerzeichen ein.');
         if (native) await invoke('set_key', { service: 'openai', value: key });
-        else await request('openai-key', { key });
+        else await request('openai-key', { key, persist: !!status.canStore });
         secret.value = '';
         if (f.isConnected && dialog.open) aiPanel(prompt, scope);
       }),
     '',
-    status.personal ? btn('remove-key', 'Trash2', 'Sitzungsschlüssel entfernen', 'icon') : '',
+    status.saved || status.personal ? btn('remove-key', 'Trash2', 'OpenAI-Key entfernen', 'icon') : '',
   );
   const secret = $('[name=openai]', form);
   dialog.addEventListener(
@@ -138,10 +163,10 @@ function configureAI(status, prompt = '') {
     },
     { once: true },
   );
-  if (status.personal)
+  if (status.saved || status.personal)
     $('[data-act=remove-key]', form).onclick = () =>
       submitting(form, async () => {
-        await request('openai-key', { key: '' });
+        await request('openai-key', { key: '', persist: !!status.saved });
         if (form.isConnected && dialog.open) aiPanel(prompt, scope);
       });
 }
@@ -154,17 +179,19 @@ function aiIntro(el, status, chat = false, getPrompt = () => '') {
     : unavailable
       ? 'API-Zugang konnte nicht geprüft werden'
       : 'OpenAI ist noch nicht eingerichtet';
-  const hint = unavailable
-    ? 'Prüfe die Verbindung und die Version deines Teamservers.'
-    : local
-      ? 'Hinterlege deinen API-Key in der Desktop-App oder melde dich am Teamserver an.'
-      : configured
-        ? 'Fristen prüfen, Aufgaben vorschlagen und Ergebnisse zusammenfassen.'
-        : 'Mit deinem API-Key kannst du Aufgaben aus Notizen erstellen, Fristen prüfen und Ergebnisse zusammenfassen.';
+  const hint = teamKeyReadOnly(status)
+    ? teamKeyInfo('OpenAI', status)
+    : unavailable
+      ? 'Prüfe die Verbindung und die Version deines Teamservers.'
+      : local
+        ? 'Hinterlege deinen API-Key in der Desktop-App oder melde dich am Teamserver an.'
+        : configured
+          ? 'Fristen prüfen, Aufgaben vorschlagen und Ergebnisse zusammenfassen.'
+          : 'Mit OpenAI kannst du Aufgaben aus Notizen erstellen, Fristen prüfen und Ergebnisse zusammenfassen.';
   el.className = 'ai-intro';
   el.innerHTML = `<h3>${icon('Sparkles', 17)} ${heading}</h3>
     <p class="hint">${hint}</p>
-    <div class="ai-links">${configured ? '' : unavailable ? btn('assist', 'RefreshCw', 'Erneut versuchen', 'text') : btn('setup-ai', local ? 'Globe' : 'Lock', local ? 'Teamserver verbinden' : 'API-Key eingeben', 'echo')}
+    <div class="ai-links">${configured || teamKeyReadOnly(status) ? '' : unavailable ? btn('assist', 'RefreshCw', 'Erneut versuchen', 'text') : btn('setup-ai', local ? 'Globe' : 'Lock', local ? 'Teamserver verbinden' : 'API-Key eingeben', 'echo')}
     ${chat ? '' : btn('ask', configured ? 'Sparkles' : null, configured ? 'OpenAI fragen' : 'Beispiele ansehen', configured ? 'echo' : 'text')}</div>`;
   const setup = $('[data-act=setup-ai]', el);
   if (setup) setup.onclick = () => configureAI(status, getPrompt());
@@ -178,29 +205,34 @@ async function photoStatus() {
     const [configured, pexels] = await Promise.all(
       ['pexafy', 'pexels'].map((service) => invoke('has_key', { service })),
     );
-    return { configured, pexels };
+    const shared = !configured && await desktopTeamKey('pexafy');
+    return { configured, ...shared, pexels };
   }
   if (!team || !session) throw Error('Bitte die Desktop-App nutzen oder mit einem Teamserver verbinden.');
   return request('pexafy-key');
 }
 // Keep key entry in the open card. No key field is part of the card's FormData.
 function photoAccess(target, status, refresh) {
+  if (teamKeyReadOnly(status)) {
+    target.textContent = teamKeyInfo('Pexafy', status);
+    return;
+  }
   const configured = status.configured;
   const label = configured
-    ? status.personal || invoke
+    ? status.personal || status.saved || invoke
       ? 'Key verwalten'
-      : 'Eigenen Key nutzen'
+      : status.canStore ? 'Team-Key einrichten' : 'Eigenen Key nutzen'
     : 'API-Key eingeben';
   target.innerHTML = `<div class="photo-key-status"><span>${configured ? 'Pexafy-Key hinterlegt' : 'Pexafy einrichten'}</span>
      <button type="button" class="text">${label}</button></div>`;
   $('button', target).onclick = () => {
     target.innerHTML = `<div class="photo-key-form">
       <strong>Pexafy</strong>
-      <p class="hint">${invoke ? keyStorageHint : 'Dein Schlüssel geht an ' + esc(team.url) + '. Nur bei einem vertrauenswürdigen Server verwenden. Er bleibt bis zu einer Stunde im Arbeitsspeicher.'}</p>
+      <p class="hint">${providerStorageHint(status)}</p>
       <div class="photo-key-entry"><input type="password" maxlength="1024" aria-label="Pexafy API-Key" placeholder="Pexafy API-Key" autocomplete="off" spellcheck="false">
-      <button type="button" class="plain">${invoke ? 'Key speichern' : 'Für Sitzung nutzen'}</button></div>
+      <button type="button" class="plain">${invoke ? 'Key speichern' : status.canStore ? 'Für Team speichern' : 'Für Sitzung nutzen'}</button></div>
       <div class="photo-key-status"><a href="https://pexafy.com/dashboard/api-keys/create" target="_blank" rel="noopener noreferrer">API-Key erstellen</a>
-      ${(invoke && configured) || status.personal ? '<button type="button" class="text danger remove-key">Entfernen</button>' : ''}
+      ${(invoke && configured) || status.personal || status.saved ? '<button type="button" class="text danger remove-key">Entfernen</button>' : ''}
       <button type="button" class="text key-back">Zurück</button></div>
       <p class="danger" role="alert"></p></div>`;
     const secret = $('input', target);
@@ -226,7 +258,7 @@ function photoAccess(target, status, refresh) {
       buttons.forEach((el) => (el.disabled = true));
       try {
         if (invoke) await invoke('set_key', { service: 'pexafy', value: key });
-        else await request('pexafy-key', { key });
+        else await request('pexafy-key', { key, persist: deleting ? !!status.saved : !!status.canStore });
         secret.value = '';
         await refresh();
       } catch (e) {
@@ -364,7 +396,7 @@ async function keyPanel() {
   if (!invoke) {
     const form = panel(
       'API-Zugang',
-      '<div id="api-browser"></div><div class="photo-access"></div><p class="hint">Gemeinsame Schlüssel für OpenAI, Pexafy und Pexels kann der Administrator auf dem Teamserver hinterlegen.</p>',
+      '<div id="api-browser"></div><div class="photo-access"></div>',
     );
     const status = await openAIStatus();
     if (!form.isConnected || !dialog.open) return;
@@ -374,11 +406,17 @@ async function keyPanel() {
       return;
     }
     browserPhotoAccess($('.photo-access', form));
-    if (status.configured) {
+    if (teamKeyReadOnly(status)) {
+      target.textContent = teamKeyInfo('OpenAI', status);
+    } else if (status.configured) {
       target.innerHTML = btn(
         'setup-ai',
         'Lock',
-        status.personal ? 'Sitzungsschlüssel verwalten' : 'Persönlichen API-Key eingeben',
+        status.saved
+          ? 'OpenAI-Team-Key verwalten'
+          : status.personal
+            ? 'OpenAI-Key verwalten'
+            : status.canStore ? 'OpenAI-Team-Key einrichten' : 'Persönlichen OpenAI-Key eingeben',
         'option',
       );
       $('button', target).onclick = () => configureAI(status);
@@ -387,7 +425,7 @@ async function keyPanel() {
   }
   const form = panel(
     'API-Zugang',
-    `<p class="hint">${keyStorageHint} Leere Felder lassen vorhandene Schlüssel unverändert.</p>
+    `<p class="hint">${keyStorageHint} Leere Felder lassen vorhandene Schlüssel unverändert. Ohne eigenen Schlüssel verwendet ProDo in Teamprojekten den eingerichteten Teamzugang für OpenAI und Pexafy.</p>
     ${['openai', 'pexafy', 'pexels'].map((s) => field({ openai: 'OpenAI', pexafy: 'Pexafy', pexels: 'Pexels direkt' }[s], `<div class="line">${input(s, '', 'type="password" maxlength="1024" placeholder="API-Schlüssel" autocomplete="off"')}<button hidden type="button" class="icon" title="Schlüssel entfernen" data-remove="${s}">${icon('Trash2')}</button></div>`)).join('')}`,
     'Speichern',
     (fd, f) =>
@@ -559,7 +597,7 @@ function extras(form, draft, showImage, updateTools) {
     searching = source.disabled = search.disabled = true;
     results.innerHTML = '<span class="response-status"><i class="thinking"></i>Fotos werden gesucht …</span>';
     try {
-      const photos = await provider(service, { query: query.value.trim() });
+      const photos = await provider(service, { query: query.value.trim() }, service === 'pexafy' && status?.viaTeam);
       if (!form.isConnected || !dialog.open) return;
       results.innerHTML =
         photos

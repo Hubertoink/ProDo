@@ -94,6 +94,9 @@ fn project_snapshot(source: &Source) -> Result<(Vec<Value>, Vec<Value>)> {
                     json!({"id":project["id"],"kind":"project","body":{"name":project["name"]}}),
                 );
                 for b in array(&project["boards"]) {
+                    if b["archived"] == true {
+                        continue;
+                    }
                     list.push(json!({"id":b["id"],"kind":"board","parent":project["id"],"body":{"name":b["name"]}}));
                     for col in array(&b["columns"]) {
                         list.push(json!({"id":col["id"],"kind":"column","parent":b["id"],"body":{"name":col["name"]}}));

@@ -171,7 +171,8 @@ function renderNav() {
           (p) => `<div class="project ${folded.has(p.id) ? 'folded' : ''}">
         <div class="proj-head"><button class="nav" data-act="fold" data-id="${p.id}" aria-expanded="${!folded.has(p.id)}" title="${esc(p.name)}">${icon('ChevronDown', 14)}${icon('Folder', 17)}<span>${esc(p.name)}</span></button>
         ${btn('project-menu', 'MoreHorizontal', 'Projektoptionen', 'icon', p.id)}</div>
-        <div class="branches"><div>${p.boards.map((b) => `<button class="nav board-link ${board === b ? 'current' : ''}" data-act="select" data-id="${b.id}" title="${esc(b.name)}" ${board === b ? 'aria-current="page"' : ''}>${swatch(b.theme, b)}<span>${esc(b.name)}</span>${b.favorite ? icon('Star', 13) : ''}</button>`).join('')}
+        <div class="branches"><div>${activeBoards(p).map((b) => `<div class="board-row"><button class="nav board-link ${board === b ? 'current' : ''}" data-act="select" data-id="${b.id}" title="${esc(b.name)}" ${board === b ? 'aria-current="page"' : ''}>${swatch(b.theme, b)}<span>${esc(b.name)}</span>${b.favorite ? icon('Star', 13) : ''}</button>
+        ${guest() ? '' : btn('board-options', 'MoreHorizontal', 'Boardoptionen · ' + b.name, 'icon', b.id)}</div>`).join('')}
         ${btn('board-add', 'Plus', 'Board erstellen', 'nav add-board', p.id, 15)}</div></div>
       </div>`,
         )
@@ -298,7 +299,7 @@ function renderCanvas() {
   const focus = listFocus();
   endPan();
   canvas.className = view === 'archive' ? 'archive' : isSimple(board) ? 'simple' : view;
-  canvas.setAttribute('aria-label', view === 'archive' ? 'Archivierte Projekte und Karten' : 'Aufgaben');
+  canvas.setAttribute('aria-label', view === 'archive' ? 'Archivierte Projekte, Boards und Karten' : 'Aufgaben');
   unmountCalendar();
   if (view === 'archive') {
     renderArchive();
@@ -336,7 +337,7 @@ function renderCanvas() {
   }
 }
 function render() {
-  if (!board) {
+  if (!board && view !== 'archive') {
     view = 'archive';
     archiveState = { previous: 'board', scope: '', query: '' };
   }
@@ -492,11 +493,12 @@ document.addEventListener('click', (e) => {
     case 'undo':
       if (undo) {
         data = JSON.parse(undo.before);
+        const wasEmpty = !board;
         const b = allBoards().find((b) => b.id === undo.id) || allBoards()[0];
         undo = null;
         board = b;
         save();
-        selectBoard(b, view);
+        selectBoard(b, wasEmpty ? 'board' : view);
         notify('Änderung rückgängig gemacht');
       }
       break;
@@ -531,6 +533,9 @@ document.addEventListener('click', (e) => {
     case 'mine':
       findPanel(act === 'mine');
       break;
+    case 'restore-board':
+      restoreBoard(id);
+      break;
     case 'restore-project':
       restoreProject(p);
       break;
@@ -556,6 +561,16 @@ document.addEventListener('click', (e) => {
     case 'list-person':
       assignListItem(target, id);
       break;
+    case 'board-options': {
+      const selected = allBoards().find((b) => b.id === id);
+      if (!selected || guest()) return;
+      popup(target, [
+        ['Pencil', 'Board umbenennen', () => namePanel('Board', selected)],
+        ['Archive', 'Archiv öffnen', () => archivePanel(selected.id)],
+        ['Archive', 'Board archivieren', () => archiveBoardPanel(selected), 'project-archive-option'],
+      ]);
+      break;
+    }
     case 'board-menu':
       popup(target, [
         ['Layers', 'Aus Vorlage erstellen', templatePanel],
@@ -564,16 +579,17 @@ document.addEventListener('click', (e) => {
         !isSimple(board) && ['Plus', 'Spalte hinzufügen', () => columnPanel()],
         isSimple(board) && ['Archive', 'Erledigte archivieren', archiveCompleted],
         ['Archive', 'Archiv öffnen', () => archivePanel(board.id)],
+        ['Archive', 'Board archivieren', () => archiveBoardPanel(board), 'project-archive-option'],
       ]);
       break;
     case 'project-menu':
       popup(target, [
         ['Plus', 'Board erstellen', () => templatePanel(p)],
-        ['Sparkles', 'Projektcheck', () => {
-          if (projectFor(board) !== p) selectBoard(p.boards[0]);
+        activeBoards(p).length && ['Sparkles', 'Projektcheck', () => {
+          if (projectFor(board) !== p) selectBoard(activeBoards(p)[0]);
           aiPanel('Prüfe das gesamte Projekt auf Engpässe, fehlende Schritte und Abhängigkeiten.', 'project');
         }],
-        !team?.me.scope && ['Copy', 'Als Vorlage speichern', () => saveProjectTemplate(p)],
+        !team?.me.scope && activeBoards(p).length && ['Copy', 'Als Vorlage speichern', () => saveProjectTemplate(p)],
         ['Pencil', 'Projekt umbenennen', () => namePanel('Projekt', p)],
         canArchiveProject() && ['Archive', 'Projekt archivieren', () => archiveProjectPanel(p), 'project-archive-option'],
         canDeleteProject() && ['Trash2', 'Projekt löschen', () => deleteProjectPanel(p), 'danger'],

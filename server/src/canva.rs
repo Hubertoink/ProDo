@@ -1,13 +1,6 @@
 use super::*;
 use axum::{extract::Query, response::Html};
-use base64::{
-    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
-    Engine,
-};
-use ring::{
-    aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM},
-    rand::{SecureRandom, SystemRandom},
-};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use std::{
     collections::HashMap,
     sync::Mutex,
@@ -37,7 +30,7 @@ pub struct Canva {
     id: String,
     password: String,
     redirect: String,
-    key: LessSafeKey,
+    key: credentials::Cipher,
     http: reqwest::Client,
     pending: Mutex<HashMap<String, Pending>>,
 }
@@ -63,12 +56,11 @@ pub fn configured() -> Option<Canva> {
     {
         return None;
     }
-    let key = STANDARD.decode(get("PRODO_CANVA_KEY")?).ok()?;
     Some(Canva {
         id,
         password,
         redirect,
-        key: LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key).ok()?),
+        key: credentials::Cipher::from_env("PRODO_CANVA_KEY")?,
         http: reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(12))
@@ -197,30 +189,8 @@ pub fn valid_links(value: Option<&Value>) -> bool {
         })
 }
 impl Canva {
-    fn encrypt(&self, account: &str, data: &Value) -> Res<Vec<u8>> {
-        let mut nonce = [0u8; 12];
-        SystemRandom::new().fill(&mut nonce).map_err(|_| FAILED)?;
-        let mut bytes = serde_json::to_vec(data).map_err(|_| FAILED)?;
-        self.key
-            .seal_in_place_append_tag(
-                Nonce::assume_unique_for_key(nonce),
-                Aad::from(account.as_bytes()),
-                &mut bytes,
-            )
-            .map_err(|_| FAILED)?;
-        Ok([nonce.as_slice(), &bytes].concat())
-    }
-    fn decrypt(&self, account: &str, mut bytes: Vec<u8>) -> Res<Value> {
-        if bytes.len() < 12 {
-            return Err(LOGIN);
-        }
-        let (prefix, data) = bytes.split_at_mut(12);
-        let nonce = Nonce::try_assume_unique_for_key(prefix).map_err(|_| LOGIN)?;
-        let open = self
-            .key
-            .open_in_place(nonce, Aad::from(account.as_bytes()), data)
-            .map_err(|_| LOGIN)?;
-        serde_json::from_slice(open).map_err(|_| LOGIN)
+    fn decrypt(&self, account: &str, bytes: Vec<u8>) -> Res<Value> {
+        self.key.open(account, bytes).ok_or(LOGIN)
     }
     fn start(&self, session: String) -> Reply {
         let state = secret();
@@ -332,7 +302,7 @@ impl Canva {
                     ("refresh_token", text(&data, "refresh_token")),
                 ])
                 .await?;
-            let sealed = self.encrypt(account, &data)?;
+            let sealed = self.key.seal(account, &data)?;
             tx.execute(
                 "UPDATE canva_accounts SET credentials=$2 WHERE account=$1",
                 &[&account, &sealed],
@@ -474,7 +444,7 @@ pub async fn handle(State(app): State<App>, h: HeaderMap, Json(input): Json<Valu
         if team_id.is_empty() {
             return Err(REMOTE);
         }
-        let sealed = cfg.encrypt(&a.id, &data)?;
+        let sealed = cfg.key.seal(&a.id, &data)?;
         app.db().await?.execute("INSERT INTO canva_accounts(account,canva_team,credentials) VALUES($1,$2,$3) ON CONFLICT(account) DO UPDATE SET canva_team=$2,credentials=$3",&[&a.id,&team_id,&sealed]).await?;
         return ok();
     }

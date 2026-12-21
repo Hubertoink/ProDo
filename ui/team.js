@@ -367,7 +367,7 @@ function importPanel() {
         'Teamkopie angelegt',
         () => {
           data.projects.push(p);
-          board = p.boards[0];
+          board = activeBoards(p)[0] || allBoards()[0];
           view = 'board';
           filter = {};
         },

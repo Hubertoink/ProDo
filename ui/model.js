@@ -233,8 +233,11 @@ function demo() {
 function activeProjects(workspace = data) {
   return workspace.projects.filter((p) => !p.archived);
 }
+function activeBoards(project) {
+  return project.boards.filter((b) => !b.archived);
+}
 function allBoards() {
-  return activeProjects().flatMap((p) => p.boards);
+  return activeProjects().flatMap(activeBoards);
 }
 function projectFor(b) {
   return data.projects.find((p) => p.boards.includes(b));

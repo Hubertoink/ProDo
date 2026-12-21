@@ -22,6 +22,7 @@ services:
       CANVA_CLIENT_ID: ${CANVA_CLIENT_ID:-}
       CANVA_CLIENT_SECRET: ${CANVA_CLIENT_SECRET:-}
       CANVA_REDIRECT_URI: ${CANVA_REDIRECT_URI:-}
+      PRODO_PROVIDER_KEY: ${PRODO_PROVIDER_KEY:-}
       PRODO_CANVA_KEY: ${PRODO_CANVA_KEY:-}
     volumes:
       - files:/data/files
