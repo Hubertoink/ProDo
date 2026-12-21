@@ -112,7 +112,7 @@ async fn summary<C: GenericClient>(db: &C, team: &str, board: &str) -> Res<Value
         ON k.id=c.parent AND k.team_id=c.team_id
         WHERE k.parent=$1 AND c.kind='card' AND c.team_id=$2 AND c.body->>'archived' IS DISTINCT FROM 'true')
         SELECT count(*),count(*) FILTER(WHERE done),count(*) FILTER(WHERE NOT done AND blocked),
-        min(due) FILTER(WHERE NOT done),count(*) FILTER(WHERE NOT done AND lane='In Arbeit') FROM tasks",&[&board,&team]).await?;
+        min(NULLIF(due,'')) FILTER(WHERE NOT done),count(*) FILTER(WHERE NOT done AND lane='In Arbeit') FROM tasks",&[&board,&team]).await?;
     Ok(
         json!({"total":r.get::<_,i64>(0),"done":r.get::<_,i64>(1),"blocked":r.get::<_,i64>(2),"next":r.get::<_,Option<String>>(3),"active":r.get::<_,i64>(4)}),
     )

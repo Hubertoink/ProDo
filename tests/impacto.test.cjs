@@ -59,7 +59,7 @@ test(
       ...card,
       id: crypto.randomUUID(),
       parent: cols[0].id,
-      body: { ...card.body, depends: [card.id] },
+      body: { ...card.body, start: null, due: '', depends: [card.id] },
     };
     await call('sync', token, [card, second]);
     const summary = await ask('read');
