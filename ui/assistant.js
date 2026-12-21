@@ -4,7 +4,7 @@ function chatOwner() {
 }
 function assistantScope(scope) {
   const p = projectFor(board);
-  const projects = scope === 'workspace' && !team?.me.scope ? data.projects : [p];
+  const projects = scope === 'workspace' && !team?.me.scope ? activeProjects() : [p];
   return { projects, boards: scope === 'board' ? [board] : projects.flatMap((p) => p.boards) };
 }
 function aiContext(scope) {

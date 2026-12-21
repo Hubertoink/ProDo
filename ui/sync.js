@@ -93,7 +93,24 @@ function reconcile(base, local, remote, choices = {}) {
   const output = new Map(remote.map((e) => [e.id, e]));
   const original = new Map(base.map((e) => [e.id, e])),
     conflicts = [];
+  // A deleted project must be resolved as a whole. Restoring just a changed
+  // card would leave the rest of the board and its dependencies missing.
+  const removed = new Set(base.filter((e) => e.kind === 'project' && !output.has(e.id)).map((e) => e.id));
+  const handled = new Set();
   for (const edit of compare(base, local)) {
+    if (removed.has(edit.project)) {
+      if (handled.has(edit.project)) continue;
+      handled.add(edit.project);
+      const mine = local.find((e) => e.id === edit.project);
+      if (!mine) continue;
+      if (!choices[edit.project]) conflicts.push({ id: edit.project, mine, project: true });
+      else if (choices[edit.project] === 'local') {
+        for (const entry of local) {
+          if (entry.project === edit.project) output.set(entry.id, { ...entry, rev: 0 });
+        }
+      }
+      continue;
+    }
     const old = original.get(edit.id),
       other = output.get(edit.id),
       mine = edit.deleted ? undefined : edit;
@@ -329,7 +346,7 @@ function syncNow() {
     });
 }
 function adopt(items, base, snapshot, revoked = false) {
-  const old = board.id;
+  const old = board?.id;
   if (revoked) {
     clearListDrafts();
     clearChats(chatOwner());
@@ -340,6 +357,11 @@ function adopt(items, base, snapshot, revoked = false) {
   team.me = snapshot.me;
   data = workspace;
   board = allBoards().find((b) => b.id === old) || allBoards()[0];
+  if (old !== board?.id) {
+    filter = {};
+    if (board) folded.delete(projectFor(board).id);
+    if (!old || view !== 'archive') view = 'board';
+  }
   if (revoked) {
     filter = {};
     notify('Berechtigungen aktualisiert');
@@ -365,7 +387,8 @@ function conflictPanel() {
     `<p class="hint">Beide Seiten haben denselben Eintrag geändert. Wähle die Version, die erhalten bleiben soll.</p>
     ${conflicts
       .map(
-        ({ id, mine, other }) => `<div class="inset">
+        ({ id, mine, other, project }) => `<div class="inset">
+      ${project ? '<p>Das Projekt wurde im Team gelöscht. Mit „Dieses Gerät“ stellst du das gesamte Projekt einschließlich deiner Änderungen wieder her.</p>' : ''}
       <label class="tick"><input required type="radio" name="${id}" value="remote">Team · ${line(other)}</label>
       <label class="tick"><input required type="radio" name="${id}" value="local">Dieses Gerät · ${line(mine)}</label>
       <details><summary>Geänderte Felder</summary>${conflictFields(mine, other, local, remote)}</details>

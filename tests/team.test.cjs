@@ -62,6 +62,21 @@ test('PostgreSQL, Rollen, Revisionen, Dateien und Zugriffssperren', { skip: !url
     code: guestInvite.code,
     name: 'Test Gast',
   });
+  const currentProject = data.items.find((x) => x.id === project);
+  await api('sync', member.token, [{ ...currentProject, body: { ...currentProject.body, archived: true } }], 403);
+  const added = crypto.randomUUID(), boardId = crypto.randomUUID();
+  await api('sync', token, [
+    { ...currentProject, id: added, parent: added, project: added, pos: 1, rev: 0 },
+    { ...board, id: boardId, parent: added, project: added, rev: 0 },
+    { ...col, id: crypto.randomUUID(), parent: boardId, project: added, rev: 0 },
+  ]);
+  const { tick } = await api('sync', token);
+  await api('project/delete', guest.token, { id: added, tick }, 403);
+  await api('project/delete', member.token, { id: added, tick }, 403);
+  await api('project/delete', token, { id: project, tick }, 403);
+  await api('project/delete', token, { id: added, tick: tick - 1 }, 409);
+  await api('project/delete', token, { id: added, tick });
+  assert(!(await api('sync', token)).items.some((item) => item.project === added));
   const initial = await api('openai-key', token);
   assert.deepEqual(initial, { configured: false, personal: false, model: 'gpt-6.3-astra' });
   await api('openai-key', guest.token, { key: 'example' }, 403);

@@ -79,7 +79,7 @@ function randomTheme(p) {
     ? pool[Math.floor(Math.random() * pool.length)]
     : Math.floor(Math.random() * themes.length);
 }
-function namePanel(type, item, p) {
+function namePanel(type, item) {
   panel(
     type + (item ? ' umbenennen' : ' erstellen'),
     field('Name', nameInput(item?.name)) + (item ? '' : boardTypePicker(type)),
@@ -93,17 +93,11 @@ function namePanel(type, item, p) {
             item.name = name;
             return;
           }
-          if (type === 'Projekt') {
-            p = { id: uid(), name, boards: [] };
-            data.projects.push(p);
-          }
           const layout = fd.get('layout');
-          board = newBoard(
-            type === 'Projekt' ? (layout === 'kanban' ? 'Übersicht' : boardTypes[layout].name) : name,
-            randomTheme(p),
-            layout,
-          );
+          const p = { id: uid(), name, boards: [] };
+          board = newBoard(boardTypes[layout].name, randomTheme(p), layout);
           p.boards.push(board);
+          data.projects.push(p);
           folded.delete(p.id);
           view = 'board';
           filter = {};
@@ -596,17 +590,18 @@ function settingsPanel() {
   panel(
     'Einstellungen',
     `<div>
-    ${btn('colors', 'Palette', 'Board-Hintergrund', 'option')}
+    ${board && !guest() ? btn('colors', 'Palette', 'Board-Hintergrund', 'option') : ''}
     ${btn('connection', 'Globe', 'Arbeitsbereich & Teamserver', 'option')}
     ${btn('account', 'User', 'Mein Profil', 'option')}
     ${btn('team', 'Users', 'Team verwalten', 'option')}
     </div>
-    <div>${btn('template', 'Layers', 'Board aus Vorlage', 'option')}${btn('canva-settings', 'Palette', 'Canva', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
-    <div class="inset"><h3>ProDo 1.6.1</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
+    <div>${board && !guest() ? btn('template', 'Layers', 'Board aus Vorlage', 'option') : ''}${btn('canva-settings', 'Palette', 'Canva', 'option')}${btn('keys', 'Lock', 'OpenAI & Bildersuche', 'option')}${btn('mcp', 'Workflow', 'MCP-Zugriff', 'option')}</div>
+    <div class="inset"><h3>ProDo 1.7.0</h3><p>${invoke ? 'Desktop · SQLite' : 'Browser · IndexedDB'} · ${esc(statusText)}</p></div>
     ${invoke ? btn('update', 'RefreshCw', 'Nach Updates suchen', 'option') : ''}
     <div class="line"><span class="row-title">Neue Karte</span><kbd>N</kbd></div>
     <div class="line"><span class="row-title">Suche</span><kbd>Strg K</kbd></div>
     <div class="line"><span class="row-title">Rückgängig</span><kbd>Strg Z</kbd></div>`,
   );
-  $('[data-act=colors]', dialog).onclick = themePanel;
+  const colors = $('[data-act=colors]', dialog);
+  if (colors) colors.onclick = themePanel;
 }

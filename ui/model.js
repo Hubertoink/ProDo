@@ -230,8 +230,11 @@ function demo() {
     ],
   };
 }
+function activeProjects(workspace = data) {
+  return workspace.projects.filter((p) => !p.archived);
+}
 function allBoards() {
-  return data.projects.flatMap((p) => p.boards);
+  return activeProjects().flatMap((p) => p.boards);
 }
 function projectFor(b) {
   return data.projects.find((p) => p.boards.includes(b));

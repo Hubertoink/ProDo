@@ -15,11 +15,11 @@ function archiveHeader() {
   header.innerHTML = `<div class="toptitle">
     ${btn('collapse', 'Menu', 'Navigation öffnen', 'icon mobile', '', 22)}
     <h1>Archiv</h1><span class="archive-count" role="status"></span>
-    <div class="spacer"></div>${btn('archive-back', 'ArrowLeft', 'Zurück', 'plain')}
+    <div class="spacer"></div>${board ? btn('archive-back', 'ArrowLeft', 'Zurück', 'plain') : ''}
     </div><div class="archive-filters">
       <label>${icon('Search')}<input type="search" aria-label="Archiv durchsuchen" placeholder="Archiv durchsuchen" value="${esc(archiveState.query)}"></label>
       <select aria-label="Board im Archiv">${option('', 'Alle Boards', archiveState.scope)}
-      ${data.projects.map((p) => `<optgroup label="${esc(p.name)}">${p.boards.map((b) => option(b.id, b.name, archiveState.scope)).join('')}</optgroup>`).join('')}</select>
+      ${activeProjects().map((p) => `<optgroup label="${esc(p.name)}">${p.boards.map((b) => option(b.id, b.name, archiveState.scope)).join('')}</optgroup>`).join('')}</select>
     </div>`;
   const update = () => {
     archiveState.query = $('input', header).value;
@@ -41,6 +41,8 @@ function archiveRestoreButton(c) {
 }
 function renderArchive() {
   const term = archiveState.query.trim().toLocaleLowerCase();
+  const projects = archiveState.scope ? [] : data.projects.filter((p) => p.archived &&
+    [p.name, ...p.boards.map((b) => b.name)].some((s) => s.toLocaleLowerCase().includes(term)));
   const matches = allRows().filter(({ b, col, c }) => {
     if (!c.archived || (archiveState.scope && b.id !== archiveState.scope)) return false;
     return !term || [c.title, c.description, c.result, c.label, projectFor(b).name, b.name, col.name,
@@ -48,13 +50,22 @@ function renderArchive() {
       ...c.comments.map((x) => x.text), ...(c.files || []).map((f) => f.name),
     ].some((v) => v?.toLocaleLowerCase().includes(term));
   }).sort((a, b) => String(b.c.archivedAt || '').localeCompare(a.c.archivedAt || ''));
-  $('.archive-count').textContent = String(matches.length);
-  if (!matches.length) {
+  $('.archive-count').textContent = String(matches.length + projects.length);
+  if (!matches.length && !projects.length) {
     canvas.innerHTML = `<div class="archive-empty">${icon('Archive', 30)}
-      <h2>${term ? 'Keine passenden Karten' : 'Keine archivierten Karten'}</h2></div>`;
+      <h2>${term ? 'Keine passenden Einträge' : 'Das Archiv ist leer'}</h2></div>`;
     return;
   }
-  canvas.innerHTML = `<div class="archive-list">${matches.map((row) => {
+  const projectEntries = projects.map((p) => `<article class="archive-row archived-project">
+    <div class="archive-body">
+      <small>Projekt · ${p.boards.length} ${p.boards.length === 1 ? 'Board' : 'Boards'}</small>
+      <span class="archive-title">${icon('Folder')}<strong>${esc(p.name)}</strong></span>
+      <span class="archive-snippet">${p.boards.map((b) => esc(b.name)).join(' · ')}</span>
+    </div>
+    ${canArchiveProject() ? btn('restore-project', 'ArchiveRestore', 'Wiederherstellen', 'plain', p.id) : ''}
+    ${canDeleteProject() ? btn('delete-project', 'Trash2', 'Projekt löschen', 'icon danger', p.id) : ''}
+  </article>`).join('');
+  canvas.innerHTML = `<div class="archive-list">${projectEntries}${matches.map((row) => {
     const c = row.c;
     const snippet = c.description || c.result || c.items[0]?.text || c.comments.at(-1)?.text;
     return `<article class="archive-row">

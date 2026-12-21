@@ -69,7 +69,8 @@ async fn process(app: &App, id: &str, team: &str) -> Res<()> {
         return Ok(());
     };
     let tick: i64 = initial.get(0);
-    let Some(row)=tx.query_opt("SELECT project,actor,body,to_char(now() AT TIME ZONE 'Europe/Berlin','YYYY-MM-DD\"T\"HH24:MI') FROM objects WHERE id=$1 AND kind='board' AND team_id=$2",&[&id,&team]).await? else{return Ok(())};
+    let Some(row)=tx.query_opt("SELECT project,actor,body,to_char(now() AT TIME ZONE 'Europe/Berlin','YYYY-MM-DD\"T\"HH24:MI') FROM objects b WHERE id=$1 AND kind='board' AND team_id=$2
+        AND NOT EXISTS (SELECT 1 FROM objects p WHERE p.id=b.project AND p.body->>'archived'='true')",&[&id,&team]).await? else{return Ok(())};
     let project: &str = row.get(0);
     let actor: &str = row.get(1);
     let board: Value = row.get(2);

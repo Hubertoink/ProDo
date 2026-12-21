@@ -2,8 +2,7 @@
 .flow-group,
 .flow-step,
 .draft-box,
-.composer,
-.metrics button {
+.composer {
   background: linear-gradient(128deg, #f6f3ff, #fbfaff);
   border: 1px solid #e8e4f4;
   border-radius: 14px;
@@ -84,50 +83,8 @@
   color: #a35b22;
   margin-top: 5px;
 }
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-}
-.metrics button {
-  font-size: 12px;
-  color: #625488;
-  flex-direction: column;
-  gap: 4px;
-}
-.metrics strong {
-  font-size: 22px;
-  letter-spacing: -0.8px;
-  color: #38314d;
-}
-.metrics button:hover,
 .flow-buttons .plain:hover {
   background: #eee9ff;
-}
-.metrics button:nth-child(2) strong {
-  color: #b9465c;
-}
-.metrics button:nth-child(4) strong {
-  color: #267157;
-}
-.project-summary {
-  padding: 9px 0;
-  border-top: 1px solid var(--line);
-}
-.project-summary button {
-  width: 100%;
-  padding: 11px;
-  justify-content: flex-start;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.project-summary button[data-project] {
-  font-weight: 680;
-}
-.project-summary progress {
-  accent-color: var(--accent);
-  height: 7px;
-  width: 100px;
 }
 dialog.chat-panel {
   --rail: 246px;
@@ -541,12 +498,6 @@ dialog.chat-panel {
   padding-bottom: 14px;
 }
 @media (max-width: 600px) {
-  .metrics {
-    grid-template-columns: 1fr 1fr;
-  }
-  .project-summary progress {
-    width: 60px;
-  }
   .flow-group,
   .flow-step,
   .draft-box {
@@ -704,4 +655,89 @@ dialog.discard-confirm {
   #pexels .line select {
     width: 100%;
   }
+}
+
+.template-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+.template-fields .field { min-width: 0; }
+.board-templates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.board-templates label { padding: 6px 6px 12px; gap: 6px; }
+.board-templates .template-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row-reverse;
+  gap: 4px;
+  margin: 4px 6px 0;
+}
+.board-templates input { position: static; flex: none; margin: 0; }
+.board-templates b { margin: 0; letter-spacing: -.3px; }
+.board-templates small { margin: 0 6px; font-size: 12px; }
+.template-preview {
+  background: radial-gradient(ellipse at 86% 105%, var(--c), transparent 68%),
+    linear-gradient(130deg, var(--b), var(--a) 72%);
+  display: flex;
+  gap: 4px;
+  border-radius: 8px;
+  padding: 10px 8px;
+  overflow: hidden;
+  height: 94px;
+}
+.mini-lane {
+  flex: 1;
+  background: #ffffff65;
+  border-radius: 5px;
+  padding: 5px 3px;
+  align-self: flex-start;
+}
+.mini-lane i {
+  height: 5px;
+  margin: 1px 0 5px;
+  background: radial-gradient(circle at 3px, var(--dot) 2px, transparent 2.5px),
+    linear-gradient(#48426366 0 0) 9px center / 50% 3px no-repeat;
+}
+.mini-lane span, .mini-list span {
+  display: block;
+  background: white;
+  padding: 4px;
+  border-radius: 3px;
+  box-shadow: 0 1px 2px #402d6e15;
+}
+.mini-lane span + span { margin-top: 3px; }
+.mini-lane span::before, .mini-lane span::after, .mini-list span::after {
+  content: '';
+  display: block;
+  height: 3px;
+  width: 85%;
+  background: #d3d1e0;
+  border-radius: 4px;
+}
+.mini-lane span::after { margin-top: 3px; width: 55%; background: var(--dot); opacity: .65; }
+.mini-lane:nth-child(even) span:nth-child(odd)::after { display: none; }
+.mini-list { display: grid; width: 94%; margin: auto; gap: 4px; color: #699995; }
+.mini-list span { display: flex; align-items: center; gap: 7px; }
+.mini-list span::after { width: 60%; }
+.mini-list span:nth-child(2)::after { width: 78%; }
+.mini-list span:last-child::after { width: 40%; background: #abe1d5; }
+.mini-blank {
+  margin: auto;
+  border-radius: 7px;
+  border: 1.5px dashed #ffffffdf;
+  color: #4a7969;
+  width: 94%;
+  height: 95%;
+  display: grid;
+  place-items: center;
+  background: #ffffff40;
+}
+@media (max-width: 670px) {
+  .board-templates { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .board-templates .template-title { font-size: 13px; margin-inline: 2px; overflow-wrap: anywhere; }
+  .board-templates small { margin-inline: 2px; font-size: 11px; }
+  .template-preview { gap: 2px; padding: 6px 4px; height: 82px; }
+  .mini-lane { padding: 4px 2px; }
+  .mini-lane span { padding: 3px 2px; }
 }

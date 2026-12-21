@@ -12,7 +12,7 @@ Den Entwurf kannst du anschließend im selben Chat ändern lassen.
 
 Lies die Vorschau und wähle zusammengehörige Schritte aus. Du kannst vorgeschlagene Regeln aufklappen, Zuordnungen und Fristen ändern und die Regel testen. Fehlende Ziele und zyklische Abhängigkeiten sperren die Übernahme. Prüfe insbesondere, ob die vorgeschlagenen Zuständigkeiten und Fristen stimmen. Eine Freigabespalte ist keine digitale Unterschrift.
 
-Mit **Auswahl übernehmen** speicherst du einen zusammenhängenden Vorgang. Eine Projektanlage braucht mindestens ein Board. Unter **Projektübersicht** findest du im jeweiligen Projekt den **Projektcheck**. Über die lokale Prüfung lassen sich fehlende Zuständigkeiten und Termine erkennen und Fristen sortieren.
+Mit **Auswahl übernehmen** speicherst du einen zusammenhängenden Vorgang. Eine Projektanlage braucht mindestens ein Board. Den **Projektcheck** findest du im Drei-Punkte-Menü des Projekts. Über die lokale Prüfung lassen sich fehlende Zuständigkeiten und Termine erkennen und Fristen sortieren.
 
 ## Gespräche fortsetzen
 
@@ -24,7 +24,7 @@ Beim Senden erscheint dein Text sofort im Gespräch. Du kannst schon die nächst
 
 ## Kontext und Datenschutz
 
-ProDo sendet beim Absenden den Auftrag, bis zu zwölf abgeschlossene Nachrichten aus diesem Gespräch, den aktuellen Entwurf und die ausgewählten Boarddaten an OpenAI. Dazu gehören die Namen und IDs aktiver Teammitglieder, Projekt- und Boardnamen, Spalten, Regeln, aktive Karten mit Beschreibungen, Ergebnissen, Labels, Checklisten, Zuständigkeiten, Abhängigkeiten und Terminen. Bilder, Anhänge, Kommentare und archivierte Karten bleiben ausgeschlossen. Bei vertraulichen Inhalten prüfe die Freigabe vorab.
+ProDo sendet beim Absenden den Auftrag, bis zu zwölf abgeschlossene Nachrichten aus diesem Gespräch, den aktuellen Entwurf und die ausgewählten Boarddaten an OpenAI. Dazu gehören die Namen und IDs aktiver Teammitglieder, Projekt- und Boardnamen, Spalten, Regeln, aktive Karten mit Beschreibungen, Ergebnissen, Labels, Checklisten, Zuständigkeiten, Abhängigkeiten und Terminen. Bilder, Anhänge, Kommentare, archivierte Projekte und archivierte Karten bleiben ausgeschlossen. Bei vertraulichen Inhalten prüfe die Freigabe vorab.
 
 Chats, ungesendete Texte und Entwürfe samt Schrittauswahl liegen im lokalen Speicher des Browsers oder der Windows-App, getrennt nach Arbeitsbereich und Benutzer. Sie werden nicht mit dem Team synchronisiert. Die Windows-App und der Browser haben getrennte Verläufe. Browserdaten löschen entfernt auch die Chats. Beim Abmelden mit Entfernen der Teamkopie und beim Wechsel der Rolle oder Projektfreigabe wird der lokale Teamverlauf entfernt.
 

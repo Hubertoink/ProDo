@@ -21,7 +21,7 @@ impl Actor {
             Ok(())
         }
     }
-    fn admin(&self) -> Res<()> {
+    pub(super) fn admin(&self) -> Res<()> {
         if self.readonly || self.role != "admin" {
             Err(FORBIDDEN)
         } else {

@@ -506,8 +506,7 @@ async function createTodo(p, name) {
   await fill(p, 'label', name);
   if (name === 'Teamrunde') await screenshot(p, 'choose-board');
   assert.deepEqual(await p.locator('[name=layout]').evaluateAll((els) => els.map((el) => el.value)), [
-    'kanban',
-    'todo',
+    'kanban', 'todo', 'blank', 'editorial', 'event', 'software',
   ]);
   await p.locator('dialog label').filter({ hasText: 'To-do-Liste' }).click();
   await submit(p);
@@ -758,9 +757,7 @@ test('Projektassistent · Dialog, Werkzeugplan, Rückfrage, Freigabe und Vorlage
   assert.ok(
     await p.evaluate(() => board.columns[1].cards[0].due && board.columns[1].cards[0].who.length === 1),
   );
-  await act(p, 'overview');
-  await screenshot(p, 'v1-overview');
-  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('[data-act=overview]').count(), 0);
   await p.locator('[data-act=project-menu]').last().click();
   await p.getByText('Als Vorlage speichern').click();
   await submit(p);
@@ -1894,3 +1891,104 @@ test(
     assert.deepEqual(errors, []);
   },
 );
+
+test('Projekte · Avatar, Vorlagen im Zielprojekt, Archiv und Löschen', async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const p = await tab(b);
+  await p.goto(local);
+  await p.locator('.lane').first().waitFor();
+  assert.equal(await p.locator('#sidebar [data-act=team], [data-act=overview]').count(), 0);
+  await act(p, 'profile');
+  await p.locator('dialog [data-act=team]').click();
+  await p.getByText('Lokale Profile für die Aufgabenverteilung.').waitFor();
+  await p.keyboard.press('Escape');
+  const menu = p.locator('#menu');
+  const project = p.locator('.project').filter({ hasText: 'Kulturfestival' });
+  await project.locator('[data-act=project-menu]').click();
+  await menu.getByText('Board erstellen').click();
+  assert.equal(await p.locator('.template-preview').count(), 6);
+  await fill(p, 'label', 'Bühne');
+  await p.getByText('Veranstaltung', { exact: true }).click();
+  await p.setViewportSize({ width: 360, height: 740 });
+  assert.ok(await p.locator('.panel-body').evaluate((node) => node.scrollWidth <= node.clientWidth));
+  await submit(p);
+  assert.deepEqual(await p.evaluate(() => [projectFor(board).name, board.name, board.columns.length,
+    board.columns.at(-1).done, board.columns.at(-1).name]),
+    ['Kulturfestival', 'Bühne', 5, true, 'Abgeschlossen']);
+  await p.setViewportSize({ width: 1400, height: 940 });
+  const archive = async (item) => {
+    await item.locator('[data-act=project-menu]').click();
+    await menu.getByText('Projekt archivieren').click();
+    await submit(p);
+  };
+  await archive(project);
+  assert.equal(await project.count(), 0);
+  assert.deepEqual(await p.evaluate(() => {
+    const base = pack(data);
+    const copy = structuredClone(data);
+    const removed = copy.projects.find((item) => item.archived);
+    removed.boards[0].columns[0].cards.push(card('Offline'));
+    const local = pack(copy);
+    const remote = base.filter((entry) => entry.project !== removed.id);
+    const { conflicts } = reconcile(base, local, remote);
+    const keep = reconcile(base, local, remote, { [removed.id]: 'local' });
+    const drop = reconcile(base, local, remote, { [removed.id]: 'remote' });
+    return [conflicts.length, conflicts[0].project, keep.items.length === local.length,
+      drop.items.length === remote.length, assistantScope('workspace').projects.length];
+  }), [1, true, true, true, 1]);
+  assert.equal(await p.evaluate(() => projectFor(board).name), 'Studio Nord');
+  await archive(p.locator('.project'));
+  await p.evaluate(() => queue);
+  await p.reload();
+  await p.locator('.archived-project').first().waitFor();
+  assert.equal(await p.locator('.archived-project').count(), 2);
+  assert.equal(await p.evaluate(() => allRows().length), 0);
+  await p.getByLabel('Archiv durchsuchen').fill('Bühne');
+  assert.equal(await p.locator('.archived-project').count(), 1);
+  await act(p, 'restore-project');
+  await project.getByText('Bühne').waitFor();
+  await project.locator('[data-act=project-menu]').click();
+  await menu.getByText('Projekt löschen').click();
+  await fill(p, 'confirm', 'Falscher Name');
+  assert.ok(await p.locator('dialog [type=submit]').isDisabled());
+  await fill(p, 'confirm', 'Kulturfestival');
+  await submit(p);
+  assert.deepEqual(await p.evaluate(() => data.projects.map((x) => x.name)), ['Studio Nord']);
+  await act(p, 'restore-project');
+  await act(p, 'project-menu');
+  await menu.getByText('Projekt löschen').click();
+  await p.getByText(/Das letzte Projekt/).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('Teamprojekte · Archiv und Löschung erreichen beide Geräte', { skip: !url }, async (t) => {
+  const b = await chromium.launch();
+  t.after(() => b.close());
+  const first = await openTeam(b), second = await openTeam(b);
+  for (const p of [first, second]) p.setDefaultTimeout(12000);
+  const title = 'Projekt ' + Date.now();
+  const project = (page) => page.locator('.project').filter({ hasText: title });
+  await act(first, 'project-add');
+  await fill(first, 'label', title);
+  await submit(first);
+  await project(second).waitFor();
+  await project(first).locator('[data-act=project-menu]').click();
+  await first.locator('#menu').getByText('Projekt archivieren').click();
+  await submit(first);
+  await project(second).waitFor({ state: 'detached' });
+  await act(second, 'archive');
+  await second.locator('.archived-project').filter({ hasText: title }).locator('[data-act=restore-project]').click();
+  await project(first).waitFor();
+  await project(first).locator('[data-act=project-menu]').click();
+  await first.locator('#menu').getByText('Projekt löschen').click();
+  await fill(first, 'confirm', title);
+  await submit(first);
+  await project(first).waitFor({ state: 'detached' });
+  await project(second).waitFor({ state: 'detached' });
+  for (const p of [first, second]) {
+    await synced(p);
+    assert.ok(await p.evaluate((title) => !data.projects.some((x) => x.name === title), title));
+  }
+  assert.deepEqual(errors, []);
+});

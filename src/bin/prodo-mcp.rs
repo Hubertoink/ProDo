@@ -87,6 +87,9 @@ fn project_snapshot(source: &Source) -> Result<(Vec<Value>, Vec<Value>)> {
                 &snapshot
             };
             for project in array(&local["projects"]) {
+                if project["archived"] == true {
+                    continue;
+                }
                 list.push(
                     json!({"id":project["id"],"kind":"project","body":{"name":project["name"]}}),
                 );

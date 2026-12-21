@@ -205,6 +205,7 @@ function demoOptions() {
   const form = panel(
     'Demo',
     `<p>Die Demo verwendet Beispieldaten. Beim Verlassen werden deine Änderungen verworfen.</p>
+    ${btn('team', 'Users', 'Team', 'option')}
     <button class="plain" type="button">Zur Anmeldung</button>`,
   );
   $('.plain', form).onclick = leaveDemo;

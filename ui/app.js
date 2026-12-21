@@ -80,8 +80,9 @@ function change(msg, update, animate = true, events = true) {
     return;
   }
   if (blocked) return;
-  const before = JSON.stringify(data),
-    id = board.id;
+  const projectCount = data.projects.length,
+    before = JSON.stringify(data),
+    id = board?.id;
   const positions = animate ? getPositions() : null;
   try {
     update();
@@ -96,11 +97,12 @@ function change(msg, update, animate = true, events = true) {
     notify(error.message);
     return false;
   }
-  undo = { before, id };
+  // Undoing a new project would require permission to delete it after sync.
+  undo = canDeleteProject() || projectCount === data.projects.length ? { before, id } : null;
   save();
   render();
   if (positions) animateLayout(positions);
-  notify(msg, true);
+  notify(msg, !!undo);
   return true;
 }
 function getPositions() {
@@ -124,8 +126,8 @@ function selectBoard(b, v = 'board') {
   board = b;
   view = v;
   filter = {};
-  folded.delete(projectFor(b).id);
-  if (!inDemo) localStorage.setItem('prodo.last.' + data.people[0].id, b.id);
+  if (b) folded.delete(projectFor(b).id);
+  if (b && !inDemo) localStorage.setItem('prodo.last.' + data.people[0].id, b.id);
   shell.classList.remove('show-nav');
   canvas.scrollLeft = 0;
   canvas.scrollTop = 0;
@@ -160,12 +162,11 @@ function renderNav() {
     <div class="nav-start">
       <button class="nav search" data-act="search" title="Suche (Strg + K)">${icon('Search', 18)}<span>Suche</span><kbd>Strg K</kbd></button>
       <button class="nav" data-act="mine" title="Meine Aufgaben">${icon('CheckSquare', 18)}<span>Meine Aufgaben</span><small>${assigned().length}</small></button>
-      ${btn('overview', 'LayoutGrid', 'Übersicht', 'nav', '', 18)}
-      ${btn('rules', 'Workflow', 'Workflows', 'nav', '', 18)}
+      ${board ? btn('rules', 'Workflow', 'Workflows', 'nav', '', 18) : ''}
     </div>
     <div class="projects">
       <div class="heading">Projekte${btn('project-add', 'Plus', 'Projekt erstellen')}</div>
-      ${data.projects
+      ${activeProjects()
         .map(
           (p) => `<div class="project ${folded.has(p.id) ? 'folded' : ''}">
         <div class="proj-head"><button class="nav" data-act="fold" data-id="${p.id}" aria-expanded="${!folded.has(p.id)}" title="${esc(p.name)}">${icon('ChevronDown', 14)}${icon('Folder', 17)}<span>${esc(p.name)}</span></button>
@@ -178,8 +179,8 @@ function renderNav() {
     </div>
     <div class="foot">
       ${updateBadge()}
-      ${btn('team', 'Users', 'Team', 'nav', '', 18)}${btn('archive', 'Archive', 'Archiv', 'nav', '', 18)}${btn('settings', 'Settings', 'Einstellungen', 'nav', '', 18)}
-      <button class="profile" data-act="profile" title="Arbeitsbereich wechseln">${face(data.people[0])}<div><b>${esc(data.people[0].name)}</b><small id="connection" class="${['Lokal', 'Synchronisiert'].includes(statusText) ? 'ok' : 'pending'}">${esc(statusText)}</small></div>${icon('ChevronsUpDown', 16)}</button>
+      ${btn('archive', 'Archive', 'Archiv', 'nav', '', 18)}${btn('settings', 'Settings', 'Einstellungen', 'nav', '', 18)}
+      <button class="profile" data-act="profile" title="Profil, Team und Arbeitsbereich">${face(data.people[0])}<div><b>${esc(data.people[0].name)}</b><small id="connection" class="${['Lokal', 'Synchronisiert'].includes(statusText) ? 'ok' : 'pending'}">${esc(statusText)}</small></div>${icon('ChevronsUpDown', 16)}</button>
     </div>`;
   $('.projects', nav).scrollTop = old;
   if (view === 'archive') {
@@ -297,7 +298,7 @@ function renderCanvas() {
   const focus = listFocus();
   endPan();
   canvas.className = view === 'archive' ? 'archive' : isSimple(board) ? 'simple' : view;
-  canvas.setAttribute('aria-label', view === 'archive' ? 'Archivierte Karten' : 'Aufgaben');
+  canvas.setAttribute('aria-label', view === 'archive' ? 'Archivierte Projekte und Karten' : 'Aufgaben');
   unmountCalendar();
   if (view === 'archive') {
     renderArchive();
@@ -335,10 +336,14 @@ function renderCanvas() {
   }
 }
 function render() {
+  if (!board) {
+    view = 'archive';
+    archiveState = { previous: 'board', scope: '', query: '' };
+  }
   shell.classList.toggle('guest', !!guest());
   shell.classList.toggle('restricted', !!team?.me.scope);
   document.title = (view === 'archive' ? 'Archiv' : board.name) + ' – ProDo';
-  paint(board.theme);
+  paint(board?.theme ?? 0);
   renderNav();
   renderHeader();
   renderCanvas();
@@ -426,7 +431,7 @@ document.addEventListener('click', (e) => {
   if (!target || !data) return;
   if (target === menuTarget) return closeMenu();
   const { act, id } = target.dataset;
-  const col = board.columns.find((x) => x.id === id);
+  const col = board?.columns.find((x) => x.id === id);
   const p = data.projects.find((x) => x.id === id);
   if (collisions && ['profile', 'team', 'settings'].includes(act)) return conflictPanel();
   switch (act) {
@@ -526,8 +531,11 @@ document.addEventListener('click', (e) => {
     case 'mine':
       findPanel(act === 'mine');
       break;
-    case 'overview':
-      overviewPanel();
+    case 'restore-project':
+      restoreProject(p);
+      break;
+    case 'delete-project':
+      deleteProjectPanel(p);
       break;
     case 'rules':
       rulesPanel();
@@ -560,17 +568,22 @@ document.addEventListener('click', (e) => {
       break;
     case 'project-menu':
       popup(target, [
-        ['LayoutGrid', 'Projektübersicht', () => overviewPanel(p)],
+        ['Plus', 'Board erstellen', () => templatePanel(p)],
+        ['Sparkles', 'Projektcheck', () => {
+          if (projectFor(board) !== p) selectBoard(p.boards[0]);
+          aiPanel('Prüfe das gesamte Projekt auf Engpässe, fehlende Schritte und Abhängigkeiten.', 'project');
+        }],
         !team?.me.scope && ['Copy', 'Als Vorlage speichern', () => saveProjectTemplate(p)],
         ['Pencil', 'Projekt umbenennen', () => namePanel('Projekt', p)],
-        ['Plus', 'Board erstellen', () => namePanel('Board', null, p)],
+        canArchiveProject() && ['Archive', 'Projekt archivieren', () => archiveProjectPanel(p), 'project-archive-option'],
+        canDeleteProject() && ['Trash2', 'Projekt löschen', () => deleteProjectPanel(p), 'danger'],
       ]);
       break;
     case 'project-add':
       newProjectMenu();
       break;
     case 'board-add':
-      namePanel('Board', null, p);
+      templatePanel(p);
       break;
     case 'col-add':
       columnPanel();
@@ -590,7 +603,7 @@ document.addEventListener('click', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if (dialog.open || !board) return;
+  if (dialog.open || !data || shell.hidden) return;
   if (e.key === 'Escape' && !menu.hidden) {
     menuTarget.focus();
     closeMenu();

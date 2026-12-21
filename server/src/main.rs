@@ -223,6 +223,7 @@ async fn main() {
         .route("/api/provider",post(external).layer(DefaultBodyLimit::max(256*1024)))
         .route("/api/openai-key",keys("openai"))
         .route("/api/pexafy-key",keys("pexafy"))
+        .route("/api/project/delete",post(sync::delete_project).layer(DefaultBodyLimit::max(4096)))
         .route("/api/sync",get(sync::snapshot).post(sync::apply).layer(DefaultBodyLimit::max(48*1024*1024)))
         .fallback_service(ServeDir::new(ui))
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL,HeaderValue::from_static("no-store")))

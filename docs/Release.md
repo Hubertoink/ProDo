@@ -4,12 +4,14 @@
 
 ## Änderungen
 
-- Unter „Sortieren“ zeigt ein violettes Häkchen den Board-Standard. Über das Drei-Punkte-Menü kannst du Spalten separat nach Fälligkeit, Titel oder Label sortieren. Ein violettes Symbol kennzeichnet abweichende Spalten. Klicke darauf und wähle den mit „Board“ markierten Eintrag, um wieder dem Standard zu folgen.
-- Neue Karten werden automatisch einsortiert. Wenn du Karten innerhalb einer Spalte neu anordnest, wechselt diese Spalte auf „Manuell“. Die Sortierung bleibt gespeichert und wird mit dem Team synchronisiert.
-- Die kompakte Kartenleiste bündelt Label, Fälligkeit, Titelbild mit Bildersuche, Canva und Anhänge. Eigene farbige Labels stehen im ganzen Projekt zur Verfügung.
-- Auf dem Board sitzt das Label oben rechts auf dem Titelbild. Unter dem Kartentitel erscheint eine kurze Vorschau. Beschreibungen und To-do-Notizen unterstützen Überschriften, Listen, Fett, Kursiv, Unterstreichen und Durchstreichen.
+- Über die drei Punkte am Projekt kannst du es archivieren oder nach Eingabe des Projektnamens löschen. Im Archiv stellst du ein Projekt mit allen Boards und Karten wieder her. Während der Archivierung pausieren seine Workflows.
+- Im Team können Personen mit Schreibzugriff auf alle Projekte archivieren und wiederherstellen. Das Löschen ist Administratoren vorbehalten. Das letzte Projekt und Projekte mit gebundenen Konten oder offenen Einladungen sind geschützt.
+- Unter „Board erstellen“ siehst du sechs Vorlagen als Miniaturen. Wähle Kanban, To-do-Liste, leeres Board, Redaktionsplan, Veranstaltung oder Softwareprojekt direkt im Zielprojekt.
+- In der Seitenleiste ist mehr Platz für Projekte. „Team“ erreichst du über deinen Avatar. Die Übersicht entfällt, der Projektcheck steht direkt im Projektmenü.
 
-## Update von 1.5 oder 1.6.0
+## Update von 1.5 oder 1.6
+
+Aktualisiere den Teamserver und alle Desktop-Clients vor dem Archivieren. Ältere Clients zeigen archivierte Projekte weiterhin als aktiv an.
 
 Unter Windows und im AppImage öffne **Einstellungen → Nach Updates suchen**. Schließe vor der Installation den MCP-Adapter. Auf Omarchy und Arch Linux mit aktiviertem ProDo-Repository genügt `sudo pacman -Syu`.
 

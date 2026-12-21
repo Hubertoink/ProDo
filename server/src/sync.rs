@@ -83,7 +83,9 @@ pub async fn snapshot(State(app): State<App>, h: HeaderMap, Query(s): Query<Sinc
         }
         people.push(p);
     }
-    let entries=tx.query("SELECT id,project,parent,kind,pos,body,rev FROM objects WHERE team_id=$2 AND ($1::text IS NULL OR project=$1) ORDER BY pos,id",&[&a.scope,&a.team]).await?;
+    let entries=tx.query("SELECT id,project,parent,kind,pos,body,rev FROM objects WHERE team_id=$2 AND ($1::text IS NULL OR project=$1)
+        AND (NOT $3 OR NOT EXISTS (SELECT 1 FROM objects p WHERE p.id=objects.project AND p.body->>'archived'='true'))
+        ORDER BY pos,id",&[&a.scope,&a.team,&a.readonly]).await?;
     tx.commit().await?;
     let mut items = Vec::new();
     for row in entries {
@@ -299,7 +301,10 @@ pub(super) fn shape(kind: &str, v: &Value) -> bool {
         return false;
     }
     match kind {
-        "project" => v.get("customLabels").is_none_or(valid_custom_labels),
+        "project" => {
+            v.get("customLabels").is_none_or(valid_custom_labels)
+                && v.get("archived").is_none_or(Value::is_boolean)
+        }
         "board" => {
             (v.get("layout").is_none() || matches!(v["layout"].as_str(), Some("kanban" | "todo")))
                 && v["theme"].as_u64().is_some_and(|x| x < 6)
@@ -331,6 +336,63 @@ pub(super) fn shape(kind: &str, v: &Value) -> bool {
         _ => false,
     }
 }
+async fn check_project_deletion<C: GenericClient>(db: &C, a: &auth::Actor, id: &str) -> Res<()> {
+    a.admin()?;
+    if a.scope.is_some()
+        || db
+            .query_opt(
+                "SELECT 1 WHERE (SELECT count(*) FROM objects WHERE kind='project' AND team_id=$2)<=1
+                 OR EXISTS(SELECT 1 FROM accounts WHERE scope=$1 AND team_id=$2)
+                 OR EXISTS(SELECT 1 FROM invites WHERE scope=$1 AND team_id=$2 AND expires>now())",
+                &[&id, &a.team],
+            )
+            .await?
+            .is_some()
+    {
+        return Err(ErrMsg(
+            StatusCode::FORBIDDEN,
+            "Das letzte Projekt und Projekte mit zugeordneten Konten oder offenen Einladungen können nicht gelöscht werden.",
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct DeleteProject {
+    id: String,
+    tick: i64,
+}
+
+// A project can contain work by many authors. Delete the entire tree atomically
+// only after checking the exact team revision shown to the administrator.
+pub async fn delete_project(
+    State(app): State<App>,
+    h: HeaderMap,
+    Json(input): Json<DeleteProject>,
+) -> Reply {
+    let mut db = app.db().await?;
+    let tx = db.transaction().await?;
+    auth::lock(&tx).await?;
+    let a = auth::actor(&tx, &h).await?;
+    check_project_deletion(&tx, &a, &input.id).await?;
+    let tick = auth::tick(&tx, &a.team).await?;
+    if tick - 1 != input.tick {
+        return Err(CONFLICT);
+    }
+    let count = tx
+        .execute(
+            "DELETE FROM objects WHERE team_id=$1 AND project=$2",
+            &[&a.team, &input.id],
+        )
+        .await?;
+    if count == 0 {
+        return Err(BAD);
+    }
+    tx.commit().await?;
+    app.changed(&a.team);
+    Ok(Json(json!({"tick":tick})))
+}
+
 pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec<Entry>>) -> Reply {
     if entries.is_empty() || entries.len() > 10000 {
         return Err(BAD);
@@ -355,7 +417,7 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
         }
         let prev = tx
             .query_opt(
-                "SELECT rev,project,kind,actor,team_id,body->'canva' FROM objects WHERE id=$1",
+                "SELECT rev,project,kind,actor,team_id,body->'canva',body->'archived' FROM objects WHERE id=$1",
                 &[&item.id],
             )
             .await?;
@@ -377,19 +439,8 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
             if item.rev == 0 {
                 return Err(BAD);
             }
-            if item.kind == "project"
-                && (a.scope.is_some()
-                    || tx
-                        .query_opt(
-                            "SELECT 1 WHERE (SELECT count(*) FROM objects WHERE kind='project' AND team_id=$2)<=1
-                 OR EXISTS(SELECT 1 FROM accounts WHERE scope=$1 AND team_id=$2)
-                 OR EXISTS(SELECT 1 FROM invites WHERE scope=$1 AND team_id=$2 AND expires>now())",
-                            &[&item.id,&a.team],
-                        )
-                        .await?
-                        .is_some())
-            {
-                return Err(FORBIDDEN);
+            if item.kind == "project" {
+                check_project_deletion(&tx, &a, &item.id).await?;
             }
             tx.execute(
                 "DELETE FROM objects WHERE id=$1 AND team_id=$2",
@@ -400,6 +451,12 @@ pub async fn apply(State(app): State<App>, h: HeaderMap, Json(entries): Json<Vec
         }
         if !shape(&item.kind, &item.body) {
             return Err(BAD);
+        }
+        if item.kind == "project" && a.scope.is_some() {
+            let old = prev.as_ref().and_then(|row| row.get::<_, Option<Value>>(6));
+            if (old == Some(json!(true))) != (item.body["archived"] == true) {
+                return Err(FORBIDDEN);
+            }
         }
         if item.kind == "card" {
             let old = prev.as_ref().and_then(|row| row.get::<_, Option<Value>>(5));

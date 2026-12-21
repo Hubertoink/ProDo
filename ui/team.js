@@ -119,11 +119,13 @@ function connectionPanel() {
       <p>${esc(team.url)}</p><p id="sync-detail" role="status">${esc([statusText, statusDetail].filter(Boolean).join(' · '))}</p>
     </div>${session ? btn('refresh', 'RefreshCw', 'Jetzt synchronisieren', 'plain') : btn('login', 'User', 'Erneut anmelden', 'plain')}
     ${btn('account', 'User', 'Mein Profil', 'option')}
+    ${btn('team', 'Users', 'Team', 'option')}
     ${invoke && session ? `<label class="tick"><input id="keep-session" type="checkbox" ${team.rememberLogin ? 'checked' : ''}>Auf diesem Gerät angemeldet bleiben</label>` : ''}
-    ${vault.local && team.me.role !== 'guest' && !team.me.scope ? btn('import-project', 'FolderPlus', 'Lokales Projekt ins Team kopieren', 'option') : ''}
+    ${vault.local && activeProjects(vault.local).length && team.me.role !== 'guest' && !team.me.scope ? btn('import-project', 'FolderPlus', 'Lokales Projekt ins Team kopieren', 'option') : ''}
     ${btn('logout', 'Lock', 'Abmelden und Teamkopie entfernen', 'option danger')}`
         : `<div class="inset"><h3>Lokaler Modus</h3><p>Projekte bleiben auf diesem Gerät. Beim Verbinden werden keine lokalen Boards hochgeladen.</p></div>
     ${btn('account', 'User', 'Mein Profil', 'option')}
+    ${btn('team', 'Users', 'Team', 'option')}
     ${btn('new-local', 'Plus', 'Leeren Arbeitsbereich erstellen', 'option')}
     ${btn('login', 'Globe', 'Mit Teamserver verbinden', 'plain')}
     ${btn('signup', 'UserPlus', 'Einladung oder Einrichtungscode verwenden', 'option')}`
@@ -299,7 +301,7 @@ function accessPanel(p) {
     p ? p.name : 'Person einladen',
     `
     ${field('Rolle', select('role', roleOptions, p?.role || 'member'))}
-    ${field('Projektzugriff', select('scope', [['', 'Alle Projekte'], ...data.projects.map((x) => [x.id, x.name])], p?.scope || ''))}
+    ${field('Projektzugriff', select('scope', [['', 'Alle Projekte'], ...data.projects.filter((x) => !x.archived || x.id === p?.scope).map((x) => [x.id, x.name])], p?.scope || ''))}
     ${p ? '' : inviteEmail()}
     ${p ? `<label class="tick"><input name="active" type="checkbox" ${p.active ? 'checked' : ''}>Zugang aktiv</label>` : '<p class="hint">Ein Code gilt sieben Tage und kann einmal verwendet werden.</p>'}`,
     p ? 'Speichern' : 'Code erstellen',
@@ -344,7 +346,7 @@ function importPanel() {
       'Lokales Projekt',
       select(
         'project',
-        vault.local.projects.map((p) => [p.id, p.name]),
+        activeProjects(vault.local).map((p) => [p.id, p.name]),
       ),
     )}
     <p class="hint">Alle Boards, Karten, Kommentare und Anhänge dieses Projekts werden übertragen. Die Ausgangskopie bleibt erhalten. Lokale Zuständigkeiten und Regeln für Personen werden entfernt. Kommentare werden mit dem ursprünglichen Anzeigenamen übernommen.</p>`,

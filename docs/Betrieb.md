@@ -51,7 +51,7 @@ PRODO_IMAGE=ghcr.io/hubertoink/prodo:latest
 PRODO_BACKUP_IMAGE=ghcr.io/hubertoink/prodo-backup:latest
 ```
 
-Starte den Deploy nach dem erfolgreichen Abschluss des Release-Workflows. Lasse beide Images neu abrufen und die Dienste mit den aktualisierten Images ersetzen. Ein geänderter Tag allein aktualisiert keine laufenden Container. Für eine feste Version ersetze `latest` bei beiden Images durch dieselbe Versionsnummer, etwa `1.6.1`, oder die vollständige Commit-ID.
+Starte den Deploy nach dem erfolgreichen Abschluss des Release-Workflows. Lasse beide Images neu abrufen und die Dienste mit den aktualisierten Images ersetzen. Ein geänderter Tag allein aktualisiert keine laufenden Container. Für eine feste Version ersetze `latest` bei beiden Images durch dieselbe Versionsnummer, etwa `1.7.0`, oder die vollständige Commit-ID.
 
 1. Hinterlege einen Lesezugang für `ghcr.io` in den Registry-Einstellungen des Mittwald-Projekts. Verwende einen eigenen Stack.
 2. Erzeuge für die erste Installation mit `node tools/init-env.mjs` eine separate Konfiguration in einer frischen Kopie. Bewahre die Werte außerhalb des Repositories auf. `POSTGRES_PASSWORD` ist ein zufälliges Hex-Passwort. `PRODO_SETUP_TOKEN` ist der davon unabhängige Code für das erste Admin-Konto. Die Schlüssel für OpenAI und Bildersuche können leer bleiben.
@@ -65,13 +65,13 @@ Der Sicherungsdienst liest die Anhänge in `/data/files` und schreibt Archive na
 
 Öffne die HTTPS-Adresse im Browser. Wähle **Einladung oder Einrichtungscode verwenden** und gib den Wert von `PRODO_SETUP_TOKEN` aus den Umgebungsvariablen des Containers **app** ein. Vergib einen Anzeigenamen, einen Benutzernamen und ein eigenes Passwort mit mindestens zwölf Zeichen. Das erste Konto erhält die Adminrolle. Der Einrichtungscode wird danach abgelehnt und kann auch kein Passwort zurücksetzen.
 
-Melde dich anschließend auf weiteren Geräten mit derselben Serveradresse und deinem Benutzernamen und Passwort an. Weitere Personen erhalten über **Team → Person einladen** je einen eigenen Einmalcode, gültig für sieben Tage. Der Mittwald-API-Schlüssel dient ausschließlich der Hosting-Verwaltung.
+Melde dich anschließend auf weiteren Geräten mit derselben Serveradresse und deinem Benutzernamen und Passwort an. Weitere Personen erhalten über **Avatar → Team → Person einladen** je einen eigenen Einmalcode, gültig für sieben Tage. Der Mittwald-API-Schlüssel dient ausschließlich der Hosting-Verwaltung.
 
 ### Betreiber und weitere Teams
 
 Öffne `/?verwaltung` über **Verwaltung** auf der Loginseite. Zur Ersteinrichtung benötigst du `PRODO_OPERATOR_TOKEN` aus dem App-Container. Verwende dafür mindestens 32 zufällige Zeichen und einen anderen Wert als für `PRODO_SETUP_TOKEN`. `tools/init-env.mjs` erzeugt beide Werte für Neuinstallationen. Lege einen eigenen Benutzernamen und ein eigenes Passwort für die Verwaltung fest. Der Code ist nur einmal gültig. Das Passwort wird als Argon2id-Hash in PostgreSQL abgelegt. Eine Betreibersitzung läuft nach einer Stunde ab.
 
-* **Team anlegen** erstellt eine Einladung für den ersten Team-Admin. Gib den Einmalcode und den Link `/?einladung` vertraulich weiter. Der Code gilt sieben Tage. Bis zur ersten Registrierung kannst du über **Neuer Code** den alten ersetzen. Danach lädt ausschließlich die Teamleitung weitere Personen über **Team → Person einladen** ein. Bei konfiguriertem Mailversand kannst du für beide Einladungen die E-Mail-Adresse eintragen. Ohne Adresse bleibt die manuelle Weitergabe möglich.
+* **Team anlegen** erstellt eine Einladung für den ersten Team-Admin. Gib den Einmalcode und den Link `/?einladung` vertraulich weiter. Der Code gilt sieben Tage. Bis zur ersten Registrierung kannst du über **Neuer Code** den alten ersetzen. Danach lädt ausschließlich die Teamleitung weitere Personen über **Avatar → Team → Person einladen** ein. Bei konfiguriertem Mailversand kannst du für beide Einladungen die E-Mail-Adresse eintragen. Ohne Adresse bleibt die manuelle Weitergabe möglich.
 * Die Verwaltung zeigt Teamnamen und Status. Sie erlaubt Umbenennen, Sperren und Freigeben. Sperren beendet Teamsitzungen, widerruft MCP-Zugänge und verwirft offene Einladungen. Eine spätere Freigabe erfordert eine neue Anmeldung. Lokal vorhandene Kopien lassen sich nicht aus der Ferne löschen.
 * Das Hauptteam nutzt weiterhin `PRODO_SETUP_TOKEN`. Bei einem Upgrade bleiben bisherige Konten, Sitzungen, Projekte, Anhänge und der Versionszähler dem Hauptteam zugeordnet. Ab der ersten Nutzung mehrerer Teams darf keine ältere Serverversion mehr auf diese Datenbank zugreifen. Sichere Datenbank und Dateien vor der Migration zusammen.
 * Teamkonten gehören jeweils zu einem Team. Benutzernamen sind serverweit eindeutig. Der Betreiber hat einen eigenen Anmeldebereich. Er braucht für die Arbeit im Hauptteam ein separates Teamkonto.
@@ -91,7 +91,7 @@ Für den Versand benötigt nur der Dienst **app** Zugang zum Postfach. Der [Mitt
 
 Beim Start prüft der Dienst die Anmeldung ohne Nachrichten zu verschicken. Im Log steht bei Erfolg `ProDo SMTP login OK`. Ein leeres SMTP-Passwort deaktiviert den Versand. Der Server erstellt Links nur für die konfigurierte HTTPS-Adresse. Bei einer direkten Ablehnung durch den Mailserver zeigt die App den Einladungscode zur manuellen Weitergabe an. Spätere Unzustellbarkeitsmeldungen im Postfach prüfen.
 
-**Eigene Adresse bestätigen** geht unter **Team → E-Mail für Passwort-Reset** und separat im Betreiberbereich. Aktuelles Passwort eingeben und den zwölfstelligen Code aus der E-Mail innerhalb von 15 Minuten bestätigen. Bis dahin bleibt eine zuvor bestätigte Adresse gültig. Eine Einladung allein hinterlegt keine Adresse. Die persönliche Wiederherstellungsadresse wird in der Datenbank und in Sicherungen gespeichert und gelangt nicht in die Team-Synchronisation.
+**Eigene Adresse bestätigen** geht unter **Avatar → Team → E-Mail für Passwort-Reset** und separat im Betreiberbereich. Aktuelles Passwort eingeben und den zwölfstelligen Code aus der E-Mail innerhalb von 15 Minuten bestätigen. Bis dahin bleibt eine zuvor bestätigte Adresse gültig. Eine Einladung allein hinterlegt keine Adresse. Die persönliche Wiederherstellungsadresse wird in der Datenbank und in Sicherungen gespeichert und gelangt nicht in die Team-Synchronisation.
 
 **Passwort vergessen?** auf der jeweiligen Web-Anmeldung fordert mit dem Benutzernamen einen einmaligen Link an. Der Link gilt 15 Minuten. Nach zwei Minuten kann ein neuer Link angefordert werden, der den vorherigen ersetzt. Nach erfolgreicher Änderung erlöschen alle Sitzungen und MCP-Zugänge dieses Kontos. Ohne zuvor bestätigte Adresse gibt es keinen automatischen Reset. Richte die Wiederherstellung vor allem für das Betreiberkonto direkt nach der Erstanmeldung ein.
 

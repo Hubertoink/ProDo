@@ -1,4 +1,4 @@
-# Canva in ProDo 1.6.1
+# Canva in ProDo 1.7.0
 
 ## In zwei Minuten lokal ausprobieren
 

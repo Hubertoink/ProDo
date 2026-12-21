@@ -55,7 +55,7 @@ const flowContext = (people = data.people, workspace = data) => ({
 function runEvents(previous, next) {
   const prev = new Map(previous.projects.flatMap((p) => p.boards).map((b) => [b.id, b]));
   const priorCards = new Map(previous.projects.flatMap(projectRows).map(({ col: k, c }) => [c.id, { k, c }]));
-  for (const b of next.projects.flatMap((p) => p.boards))
+  for (const b of activeProjects(next).flatMap((p) => p.boards))
     if (prev.has(b.id) && b.rules.length) Flow.edits(b, priorCards, flowContext(next.people, next));
 }
 function localTimers() {

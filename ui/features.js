@@ -20,57 +20,64 @@ function calendarView() {
     onSelect: (id) => cardPanel(rows(board).find((x) => x.c.id === id)),
   });
 }
-function templatePanel() {
-  const templates = [
-    ['Klassisches Kanban', ['Offen', 'In Arbeit', 'In Prüfung', 'Erledigt']],
-    ['Redaktionsplan', ['Ideen', 'Entwurf', 'Freigabe', 'Veröffentlicht']],
-    ['Veranstaltung', ['Vorbereitung', 'Organisation', 'Vor Ort', 'Nachbereitung', 'Abgeschlossen']],
-    ['Softwareprojekt', ['Backlog', 'Entwicklung', 'Code-Review', 'Test', 'Fertig']],
-    ['Leeres Board', ['Aufgaben']],
-    ['To-do-Liste', ['Offen', 'Erledigt'], 'todo'],
-  ];
-  const p = projectFor(board);
+const boardTemplates = {
+  kanban: { name: 'Klassisches Kanban', theme: 0, counts: [3, 2, 1, 2] },
+  todo: { name: 'To-do-Liste', theme: 2 },
+  blank: { name: 'Leeres Board', theme: 5, columns: ['Aufgaben'] },
+  editorial: { name: 'Redaktionsplan', theme: 3, columns: ['Ideen', 'Entwurf', 'Freigabe', 'Veröffentlicht'], counts: [2, 3, 2, 1] },
+  event: { name: 'Veranstaltung', theme: 1, columns: ['Vorbereitung', 'Organisation', 'Vor Ort', 'Nachbereitung', 'Abgeschlossen'], counts: [1, 3, 2, 2, 1] },
+  software: { name: 'Softwareprojekt', theme: 4, columns: ['Backlog', 'Entwicklung', 'Code-Review', 'Test', 'Fertig'], counts: [3, 2, 2, 1, 3] },
+};
+function templateBoard(key, name) {
+  const { theme, columns } = boardTemplates[key];
+  const b = newBoard(name, theme, key === 'todo' ? 'todo' : 'kanban');
+  if (columns) b.columns = columns.map((title, i) => {
+    const done = i > 0 && i === columns.length - 1;
+    return column(title, done ? 3 : [0, 1, 2, 4][i], done);
+  });
+  return b;
+}
+function templateChoice(key) {
+  const { name, theme, counts } = boardTemplates[key];
+  const [, a, b, c] = themes[theme];
+  const { columns } = templateBoard(key, name);
+  const preview = counts ? columns.map((col, i) => `<span class="mini-lane" style="--dot:${statusColors[col.color]}">
+    <i></i>${'<span></span>'.repeat(counts[i])}</span>`).join('')
+    : key === 'todo' ? `<span class="mini-list">${[0, 0, 1].map((done) =>
+        `<span>${icon(done ? 'CheckSquare' : 'Square', 12)}</span>`).join('')}</span>`
+    : `<span class="mini-blank">${icon('Plus', 22)}</span>`;
+  const detail = key === 'todo' ? 'Aufgaben zuweisen und abhaken'
+    : key === 'blank' ? 'Mit einer eigenen Spalte starten' : columns.map((col) => col.name).join(' · ');
+  return `<label>
+    <span class="template-preview" aria-hidden="true" style="--a:${a};--b:${b};--c:${c}">${preview}</span>
+    <span class="template-title"><input type="radio" name="layout" value="${key}" ${key === 'kanban' ? 'checked' : ''}>
+      <b>${name}</b></span>
+    <small>${detail}</small>
+  </label>`;
+}
+function templatePanel(target) {
+  if (!board || guest()) return;
+  const projectPicker = target ? '' : field('Projekt',
+    select('project', activeProjects().map((p) => [p.id, p.name]), projectFor(board).id));
   panel(
-    'Board aus Vorlage',
-    field('Boardname', nameInput()) +
-      field(
-        'Vorlage',
-        select(
-          'template',
-          templates.map(([name], i) => [String(i), name]),
-        ),
-      ) +
-      field(
-        'Projekt',
-        select(
-          'project',
-          data.projects.map((x) => [x.id, x.name]),
-          p.id,
-        ),
-      ),
+    target ? 'Board erstellen' : 'Board aus Vorlage',
+    `<div class="template-fields">${field('Name', nameInput())}${projectPicker}</div>
+    <fieldset class="board-types board-templates">
+      <legend>${target ? 'Board aus Vorlage' : 'Vorlage'}</legend>
+      ${Object.keys(boardTemplates).map(templateChoice).join('')}
+    </fieldset>`,
     'Erstellen',
     (fd) => {
-      const project = data.projects.find((x) => x.id === fd.get('project'));
-      commit(
-        'Board erstellt',
-        () => {
-          const [, names, layout] = templates[Number(fd.get('template'))];
-          board = newBoard(fd.get('label').trim(), randomTheme(project), layout);
-          board.columns = names.map((name, i) =>
-            column(
-              name,
-              i === names.length - 1 && i ? 3 : [0, 1, 2, 4, 5][i],
-              i > 0 && i === names.length - 1,
-            ),
-          );
-          project.boards.push(board);
-          folded.delete(project.id);
-          filter = {};
-          view = 'board';
-        },
-        false,
-      );
+      const project = target || activeProjects().find((p) => p.id === fd.get('project'));
+      commit('Board erstellt', () => {
+        board = templateBoard(fd.get('layout'), fd.get('label').trim());
+        project.boards.push(board);
+        folded.delete(project.id);
+        filter = {};
+        view = 'board';
+      }, false);
     },
+    'wide template-panel',
   );
 }
 async function provider(service, input) {

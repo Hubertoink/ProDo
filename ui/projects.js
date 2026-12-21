@@ -60,76 +60,92 @@ function validateDependencies(before, next) {
     for (const x of index.values()) visit(x);
   }
 }
-function overviewPanel(selected) {
-  const today = day();
-  const projects = selected ? [selected] : data.projects;
-  const tasks = projects.flatMap(projectRows).filter((x) => !x.c.archived);
-  const active = tasks.filter((x) => !x.col.done).sort((a, b) => dueOrder(a.c, b.c));
-  const taskIndex = new Map(projects.flatMap(projectRows).map((x) => [x.c.id, x]));
-  const waiting = active.filter((x) => blockers(x.c, taskIndex).length);
-  const late = active.filter((x) => x.c.due && x.c.due < today);
-  const due = active.filter((x) => x.c.due === today);
-  const done = tasks.length - active.length;
+function canArchiveProject() {
+  return !guest() && !team?.me.scope;
+}
+function canDeleteProject() {
+  return !team || (team.me.role === 'admin' && !team.me.scope);
+}
+function leaveProject(p) {
+  if (!p.boards.includes(board)) return;
+  board = allBoards()[0];
+  if (board) folded.delete(projectFor(board).id);
+  filter = {};
+  view = 'board';
+}
+function archiveProjectPanel(p) {
+  if (!canArchiveProject() || !p || p.archived) return;
+  panel(
+    'Projekt archivieren?',
+    `<p>„${esc(p.name)}“ wird mit allen Boards${team ? ' für das ganze Team' : ''} archiviert.
+      Die Workflows pausieren. Du kannst das Projekt im Archiv wiederherstellen.</p>`,
+    'Archivieren',
+    () => commit('Projekt archiviert', () => {
+      p.archived = true;
+      leaveProject(p);
+    }, false, false),
+  );
+}
+function restoreProject(p) {
+  if (!canArchiveProject() || !p?.archived) return;
+  change('Projekt wiederhergestellt', () => {
+    delete p.archived;
+    folded.delete(p.id);
+    board = p.boards[0];
+    filter = {};
+    view = 'board';
+  }, false, false);
+}
+function deleteProjectPanel(p) {
+  if (!canDeleteProject() || !p || blocked) return;
+  if (data.projects.length === 1)
+    return panel('Projekt löschen', '<p>Das letzte Projekt kann nicht gelöscht werden. Erstelle zuerst ein weiteres Projekt oder archiviere dieses.</p>');
   const form = panel(
-    selected ? selected.name : 'Projektübersicht',
-    `<div class="metrics">${[
-      [active.length, 'Offen'],
-      [late.length, 'Überfällig'],
-      [waiting.length, 'Blockiert'],
-      [done, 'Erledigt'],
-    ]
-      .map(([n, t], i) => `<button type="button" data-stat="${i}"><strong>${n}</strong>${t}</button>`)
-      .join('')}</div>
- <div class="line"><h3 class="row-title" id="stat-title">Heute · ${due.length}</h3>${btn('today', 'Calendar', 'Heute', 'text')}${!guest() && selected ? btn('check-project', 'Sparkles', 'Projektcheck', 'plain') : ''}</div>
- <div id="stat-list">${results(due, true, 'Heute ist nichts fällig.')}</div>
- <div><h3>${selected ? 'Boards' : 'Projekte'}</h3>
- ${projects
-   .map(
-     (
-       p,
-     ) => `<div class="project-summary">${!selected ? `<button type="button" data-project="${p.id}">${icon('Folder')}${esc(p.name)}${icon('ChevronRight')}</button>` : ''}
- ${p.boards
-   .map((b) => {
-     const total = rows(b).filter((x) => !x.c.archived).length,
-       n = total - pending(b).length;
-     return `<button type="button" data-board="${b.id}">${swatch(b.theme, b)}<span class="row-title">${esc(b.name)}</span><small>${n} von ${total}</small><progress max="${total || 1}" value="${n}"></progress></button>`;
-   })
-   .join('')}</div>`,
-   )
-   .join('')}</div>`,
-    '',
-    null,
-    'wide',
+    'Projekt löschen?',
+    `<p>„${esc(p.name)}“ und alle zugehörigen Boards, Karten und Vorlagen werden${team ? ' für das ganze Team' : ''} gelöscht.
+      Das Projekt kann danach nicht aus dem Archiv wiederhergestellt werden.</p>` +
+      field('Zur Bestätigung den Projektnamen eingeben', input('confirm', '', 'required autofocus autocomplete="off"')),
+    'Projekt löschen',
+    (fd) => {
+      if (fd.get('confirm') !== p.name || blocked) return;
+      if (collisions) return conflictPanel();
+      if (!team) {
+        commit('Projekt gelöscht', () => {
+          data.projects.splice(data.projects.indexOf(p), 1);
+          clearListDrafts(p.boards);
+          leaveProject(p);
+        }, false, false);
+        return;
+      }
+      submitting(form, async () => {
+        if (!session || busy || compare(team.base, pack(data, team.base)).length)
+          throw Error('Bitte schließe den Dialog und warte, bis alle Änderungen synchronisiert sind.');
+        dialog.oncancel = (e) => e.preventDefault();
+        try {
+          const { tick } = await request('project/delete', { id: p.id, tick: team.tick });
+          const entries = team.base.filter((e) => e.project !== p.id);
+          // Normalize positions exactly as on a fresh server snapshot.
+          const remaining = pack(unpack(entries, data.people), entries);
+          clearListDrafts(p.boards);
+          dialog.close();
+          adopt(remaining, structuredClone(remaining), { tick, me: team.me, people: data.people });
+          notify('Projekt gelöscht');
+        } catch (error) {
+          if (error.status === 409)
+            throw Error('Der Teamstand hat sich geändert. Schließe den Dialog und prüfe das Projekt nach dem Abgleich erneut.');
+          throw error;
+        } finally {
+          dialog.oncancel = null;
+        }
+      });
+    },
+    'delete-project',
   );
-  const update = (title, list) => {
-    $('#stat-title', form).textContent = title + ' · ' + list.length;
-    $('#stat-list', form).innerHTML = results(list, true, 'Keine Einträge');
+  const submit = $('[type=submit]', form);
+  submit.disabled = true;
+  form.elements.confirm.oninput = () => {
+    submit.disabled = !!form.dataset.busy || form.elements.confirm.value !== p.name;
   };
-  $$('[data-stat]', form).forEach(
-    (el, i) =>
-      (el.onclick = () =>
-        update(
-          ['Offen', 'Überfällig', 'Blockiert', 'Erledigt'][i],
-          [active, late, waiting, tasks.filter((x) => x.col.done)][i],
-        )),
-  );
-  $('[data-act=today]', form).onclick = () => update('Heute', due);
-  $$('[data-project]', form).forEach(
-    (el) => (el.onclick = () => overviewPanel(data.projects.find((p) => p.id === el.dataset.project))),
-  );
-  $$('[data-board]', form).forEach(
-    (el) =>
-      (el.onclick = () => {
-        dialog.close();
-        selectBoard(allBoards().find((b) => b.id === el.dataset.board));
-      }),
-  );
-  const check = $('[data-act=check-project]', form);
-  if (check)
-    check.onclick = () => {
-      if (projectFor(board) !== selected) selectBoard(selected.boards[0]);
-      aiPanel('Prüfe das gesamte Projekt auf Engpässe, fehlende Schritte und Abhängigkeiten.', 'project');
-    };
 }
 function saveProjectTemplate(p) {
   panel(
@@ -217,7 +233,7 @@ function remapProject(p, importing = false) {
 }
 function newProjectMenu() {
   if (guest() || team?.me.scope) return;
-  const templates = data.projects.flatMap((p) => (p.templates || []).map((t) => ({ p, t })));
+  const templates = activeProjects().flatMap((p) => (p.templates || []).map((t) => ({ p, t })));
   if (!templates.length) return namePanel('Projekt');
   const form = panel(
     'Projekt erstellen',
