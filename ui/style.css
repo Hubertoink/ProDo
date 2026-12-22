@@ -871,12 +871,13 @@ h2 {
   gap: 7px;
 }
 .board .task {touch-action: pan-y;}
-.task.dragging {
+.task.dragging, .task.landing {
   position:fixed; z-index:999; pointer-events:none; margin:0;
   box-shadow:0 12px 30px #32215830,0 3px 7px #32215814;
   transform:scale(1.025) rotate(-1deg); transition:none;
 }
 .board .task.drag-source {display:none}
+.board .task.landing-target {opacity:0; pointer-events:none}
 .board .slot {
   border-radius:12px; background:#7952d712;
   border:1.5px dashed #8766de80; pointer-events:none;

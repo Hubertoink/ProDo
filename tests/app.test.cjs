@@ -28,6 +28,44 @@ async function screenshot(p, name) {
   await p.waitForTimeout(300);
   await p.screenshot({ path: 'target/' + name + '.png' });
 }
+test('Zeitplan legt Zeiträume in leeren Zeilen per Mauszug an', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const p = await tab(browser);
+  await p.goto(local);
+  await p.getByRole('button', { name: 'Zeitplan', exact: true }).click();
+  await p.getByRole('button', { name: 'Tag', exact: true }).click();
+  const track = p.locator('.plan-unscheduled').first();
+  const id = await track.locator('button').getAttribute('data-id');
+  const dates = () => p.evaluate(id => {
+    const { c } = allRows().find(x => x.c.id === id);
+    return [c.start || null, c.due];
+  }, id);
+  const draw = async (a, b) => {
+    const box = await track.boundingBox();
+    const x = n => box.x + box.width * n / 21;
+    await p.mouse.move(x(a), box.y + 30);
+    await p.mouse.down();
+    await p.mouse.move(x(b), box.y + 30, { steps: 4 });
+    await p.locator('.plan-preview').waitFor();
+  };
+  await draw(7.5, 3.5);
+  await p.keyboard.press('Escape');
+  await p.mouse.up();
+  assert.deepEqual(await dates(), [null, null]);
+  await draw(7.5, 3.5);
+  await p.mouse.up();
+  assert.deepEqual(await dates(), await p.evaluate(() => [day(), day(4)]));
+  await p.keyboard.press('Control+z');
+  await draw(0.5, 5.5);
+  await p.mouse.up();
+  assert.deepEqual(await dates(), await p.evaluate(() => [day(-3), day(2)]));
+  assert.equal(await p.locator('dialog[open]').count(), 0);
+  await p.keyboard.press('Control+z');
+  await track.locator('button').click();
+  await p.locator('dialog[open]').waitFor();
+  assert.deepEqual(errors, []);
+});
 test('Zeitplan verschiebt echte Termine, respektiert Esc und zeigt das Projekt', async (t) => {
   const b = await chromium.launch();
   t.after(() => b.close());
@@ -67,6 +105,39 @@ test('Zeitplan verschiebt echte Termine, respektiert Esc und zeigt das Projekt',
   assert.equal(await p.locator('.slot,.dragging').count(),0);
   assert.equal(await p.locator('.impact-chip').count(),0);
   assert.deepEqual(errors,[]);
+});
+test('Karte bleibt beim Ablegen über dem Spaltenkopf sichtbar', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const p = await tab(browser);
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  await p.goto(local);
+  const card = p.locator('.lane .task').first();
+  const id = await card.getAttribute('data-id');
+  const start = await card.boundingBox();
+  const lane = p.locator('.lane').nth(1);
+  const header = await lane.locator('.lane-title').boundingBox();
+  await p.mouse.move(start.x + 30, start.y + 30);
+  await p.mouse.down();
+  await p.mouse.move(header.x + 80, header.y + header.height / 2);
+  await p.evaluate(() => {
+    window.addEventListener('pointerup', () => {
+      const animation = document.querySelector('.task.landing')?.getAnimations()[0];
+      if (animation) {
+        animation.pause();
+        animation.currentTime = 20;
+      }
+    }, { once: true });
+  });
+  await p.mouse.up();
+  const preview = p.locator('body > .task.landing');
+  const box = await preview.boundingBox();
+  assert.ok(box.y < header.y + header.height && box.y + box.height > header.y);
+  const target = lane.locator(`.task[data-id="${id}"]`);
+  assert.equal(await target.evaluate(el => getComputedStyle(el).opacity), '0');
+  await preview.evaluate(el => el.getAnimations()[0].play());
+  await preview.waitFor({ state: 'detached' });
+  assert.equal(await target.evaluate(el => getComputedStyle(el).opacity), '1');
 });
 test('Spalten einzeln sortieren, rückgängig machen und die Reihenfolge speichern', async (t) => {
   const browser = await chromium.launch();
@@ -315,7 +386,7 @@ test('Lokale Karten, Anhänge, Drag & Drop, Suche, Dokumentation und Kalender', 
     .setInputFiles({ name: 'Beispiel.txt', mimeType: 'text/plain', buffer: Buffer.from('abc') });
   await p.waitForSelector('.attachment');
   await submit(p);
-  const added = p.locator('.task').filter({ hasText: 'Sonderzeichen' });
+  const added = p.locator('.lane .task').filter({ hasText: 'Sonderzeichen' });
   await added.waitFor();
   await added.dragTo(p.locator('.lane').nth(2).locator('.new-card'));
   await p.locator('.lane').nth(2).locator('.task').filter({ hasText: 'Sonderzeichen' }).waitFor();

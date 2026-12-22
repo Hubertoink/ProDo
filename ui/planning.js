@@ -103,7 +103,6 @@ function boardDrag(e) {
     if (!copy) return;
     dragging = null;
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-    const from = copy.getBoundingClientRect();
     copy.remove();
     const to = target && b.columns.find((k) => k.id === space.parentNode?.dataset.col);
     const before = to && to.cards.find((item) => item.id === space.nextElementSibling?.dataset.id);
@@ -128,14 +127,20 @@ function boardDrag(e) {
     }
     const final = $$('.task', canvas).find((n) => n.dataset.id === c.id);
     if (final && !reduced.matches) {
+      // The scrolling stack clips its children above the first card.
+      // Keep the preview on the body until it reaches the reserved space.
       const dest = final.getBoundingClientRect();
-      final.animate(
-        [
-          { transform: `translate(${from.left - dest.left}px,${from.top - dest.top}px) scale(1.025)` },
-          { transform: 'none' },
-        ],
+      copy.classList.replace('dragging', 'landing');
+      document.body.append(copy);
+      final.classList.add('landing-target');
+      const landing = copy.animate(
+        [{ transform: `translate(${dest.left - (x - dx)}px, ${dest.top - (y - dy)}px)` }],
         { duration: 155, easing: 'ease-out' },
       );
+      landing.onfinish = landing.oncancel = () => {
+        copy.remove();
+        final.classList.remove('landing-target');
+      };
     }
   }
   window.addEventListener('pointermove', move, options);

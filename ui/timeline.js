@@ -164,6 +164,15 @@ function renderTimeline() {
   timeline.observer?.disconnect();
   timeline.observer = new ResizeObserver(lines);
   timeline.observer.observe(svg);
+  if (!guest()) {
+    for (const track of $$('.plan-track', canvas)) {
+      const row = tasks[+track.dataset.row];
+      if (row.c.due) continue;
+      track.classList.add('plan-unscheduled');
+      track.title = row.c.milestone ? 'Zum Termin ziehen' : 'Ziehen, um den Zeitraum festzulegen';
+      track.onpointerdown = (e) => beginPlanDrag(e, row, start, step);
+    }
+  }
   for (const el of $$('.plan-bar', canvas)) {
     const row = tasks[+el.parentNode.dataset.row];
     el.onclick = () => (isSimple(row.b) ? listItemPanel : cardPanel)(row);
@@ -172,27 +181,43 @@ function renderTimeline() {
 }
 function beginPlanDrag(e, row, start, step) {
   if (e.button !== 0 || guest() || dragging || !e.isPrimary) return;
-  const bar = e.currentTarget,
+  const handle = e.currentTarget,
     edge = e.target.dataset.edge,
-    c = row.c;
-  const a = dayNo(c.start || c.due),
-    b = dayNo(c.due),
-    px = bar.parentElement.getBoundingClientRect().width / step;
+    c = row.c,
+    creating = !c.due,
+    track = creating ? handle : handle.parentElement,
+    bounds = track.getBoundingClientRect(),
+    px = bounds.width / step;
+  const dateAt = (x) => start + Math.max(0, Math.min(step - 1, Math.floor((x - bounds.left) / px)));
+  const a = creating ? dateAt(e.clientX) : dayNo(c.start || c.due),
+    b = creating ? a : dayNo(c.due),
+    bar = creating ? document.createElement('span') : handle;
   const output = document.createElement('output');
   output.className = 'plan-preview';
-  bar.setPointerCapture(e.pointerId);
+  // Keep a plain click on "+ Termin planen" targeted at the button.
+  (creating ? e.target : handle).setPointerCapture(e.pointerId);
   let from = a,
     to = b,
     moved = false;
-  bar.onpointermove = (ev) => {
+  handle.onpointermove = (ev) => {
     if (ev.pointerId !== e.pointerId) return;
     const dx = ev.clientX - e.clientX,
       days = Math.round(dx / px);
     if (!moved && Math.abs(dx) < 4) return;
+    if (creating && !moved) {
+      bar.className = c.milestone ? 'plan-bar diamond' : 'plan-bar';
+      track.append(bar);
+    }
     dragging = row;
     moved = true;
-    from = edge === 'end' ? a : Math.min(a + days, edge === 'start' ? b : Infinity);
-    to = edge === 'start' ? b : Math.max(b + days, edge === 'end' ? a : -Infinity);
+    if (creating) {
+      const current = dateAt(ev.clientX);
+      from = c.milestone ? current : Math.min(a, current);
+      to = c.milestone ? current : Math.max(a, current);
+    } else {
+      from = edge === 'end' ? a : Math.min(a + days, edge === 'start' ? b : Infinity);
+      to = edge === 'start' ? b : Math.max(b + days, edge === 'end' ? a : -Infinity);
+    }
     bar.style.left = (from - start + (c.milestone ? 0.5 : 0)) * px + 'px';
     bar.style.width = (to - from + 1) * px + 'px';
     output.textContent = dateText(dayISO(from)) + (from === to ? '' : ' – ' + dateText(dayISO(to)));
@@ -203,20 +228,20 @@ function beginPlanDrag(e, row, start, step) {
   function finish(ok) {
     window.removeEventListener('keydown', key);
     window.removeEventListener('blur', cancel);
-    bar.onpointermove = bar.onpointerup = bar.onlostpointercapture = bar.onpointercancel = null;
+    handle.onpointermove = handle.onpointerup = handle.onlostpointercapture = handle.onpointercancel = null;
     output.remove();
     dragging = null;
     if (!moved) return;
     bar.onclick = null;
-    if (!ok || (from === a && to === b) || !bar.isConnected) {
+    if (!ok || (!creating && from === a && to === b) || !bar.isConnected) {
       if (bar.isConnected) renderTimeline();
       return;
     }
     if (
       !change(
-        'Zeitraum geändert',
+        creating ? 'Termin geplant' : 'Zeitraum geändert',
         () => {
-          c.start = c.milestone || (!c.start && to === from) ? null : dayISO(from);
+          c.start = c.milestone || ((creating || !c.start) && to === from) ? null : dayISO(from);
           c.due = dayISO(to);
         },
         false,
@@ -231,6 +256,6 @@ function beginPlanDrag(e, row, start, step) {
     };
   window.addEventListener('keydown', key);
   window.addEventListener('blur', cancel);
-  bar.onpointerup = () => finish(true);
-  bar.onlostpointercapture = bar.onpointercancel = cancel;
+  handle.onpointerup = () => finish(true);
+  handle.onlostpointercapture = handle.onpointercancel = cancel;
 }

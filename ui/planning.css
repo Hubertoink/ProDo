@@ -217,6 +217,18 @@
   font-size: 12px;
   margin-left: 10px;
 }
+.plan-unscheduled {
+  cursor: crosshair;
+  user-select: none;
+  touch-action: pan-y;
+}
+.plan-unscheduled:has(.plan-bar) .text {
+  opacity: 0;
+}
+.plan-unscheduled .plan-bar {
+  pointer-events: none;
+  opacity: 0.8;
+}
 .plan-line {
   position: absolute;
   top: 0;
