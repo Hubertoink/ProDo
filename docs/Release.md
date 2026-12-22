@@ -4,9 +4,8 @@
 
 ## Änderungen
 
-- Ziehe Karten direkt an ihre neue Position. Die Zielspalte schafft Platz und Esc bricht den Vorgang ab.
-- Die neue Ansicht **Zeitplan** zeigt die Karten eines Boards oder Projekts nach Tag, Woche und Monat. Verschiebe Zeiträume, ziehe ihre Enden oder markiere einen Termin als Meilenstein.
-- Auf eingerichteten Teamservern lässt sich ein Konto mit ImpactO koppeln. Verknüpfte Boards zeigen die Maßnahme und ihre Frist. Die Einrichtung ist in der README beschrieben.
+- Im **Zeitplan** kannst du für Aufgaben ohne Termin direkt in der Zeile einen Zeitraum aufziehen. Die Vorschau zeigt beide Daten. Beim Loslassen wird der Zeitraum gespeichert, mit Esc brichst du ab.
+- Auf dem **Kanban-Board** bleiben Karten beim Ablegen über dem Spaltenkopf sichtbar, bis sie ihren Platz erreicht haben.
 
 ## Update von 1.5, 1.6 oder 1.7.0
 
